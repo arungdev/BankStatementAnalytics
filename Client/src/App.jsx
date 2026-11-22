@@ -28,7 +28,6 @@ import TransactionsFilters from "./components/filters/TransactionsFilters";
 const Overview = lazy(() => import("./pages/Overview"));
 const Transactions = lazy(() => import("./pages/Transactions"));
 const Merchants = lazy(() => import("./pages/Merchants"));
-const UploadStatement = lazy(() => import("./pages/UploadStatement"));
 const Trends = lazy(() => import("./pages/Trends"));
 const Insights = lazy(() => import("./pages/Insights"));
 const Bills = lazy(() => import("./pages/Bills"));
@@ -84,7 +83,7 @@ function AuthGate() {
         <Route path="/merchants" element={<Merchants />} />
         <Route path="/transfers" element={<Transfers />} />
         <Route path="/splits" element={<Splits />} />
-        <Route path="/upload" element={<UploadStatement />} />
+        <Route path="/upload" element={<Navigate to="/settings?tab=accounts" replace />} />
         <Route path="/insights" element={<Insights />} />
         <Route path="/bills" element={<Bills />} />
         <Route path="/budgets" element={<Budgets />} />
@@ -104,7 +103,6 @@ const PAGE_META = {
   '/merchants': { title: 'Merchants', subtitle: 'Who you transact with, and how they’re categorized' },
   '/transfers': { title: 'Transfers', subtitle: 'Money moved between your own accounts' },
   '/splits': { title: 'Bill Splits & Groups', subtitle: 'GPay split detection and group repayment tracking' },
-  '/upload': { title: 'Upload Statement' },
   '/insights': { title: 'Spending Insights', subtitle: 'Where your money goes' },
   '/bills': { title: 'Bills & Reminders', subtitle: 'Upcoming recurring bills' },
   '/budgets': { title: 'Budgets', subtitle: 'Monthly limits by category' },
