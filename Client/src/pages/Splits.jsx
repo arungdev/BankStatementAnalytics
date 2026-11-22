@@ -78,7 +78,8 @@ export default function Splits() {
     const responses = await Promise.all([
       api.get('/split-groups/bill-groups', { signal }), api.get('/split-groups/suggestions', { signal }),
       api.get('/split-groups', { signal }), api.get('/split-groups/participants/suggest', { signal }),
-      api.get('/split-groups/gpay-profiles', { signal }), api.get('/split-groups/import-takeout/status', { signal }),
+      api.get('/split-groups/gpay-profiles', { signal }),
+      api.get('/split-groups/import-takeout/status', { signal }).catch(() => null),
     ]);
     return { allBillGroups: responses[0].data || [], suggestions: responses[1].data || [],
       allGroups: responses[2].data || [], participantSuggestions: responses[3].data || [],
