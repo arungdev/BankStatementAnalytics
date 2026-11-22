@@ -83,7 +83,7 @@ export default function Splits() {
     ]);
     return { allBillGroups: responses[0].data || [], suggestions: responses[1].data || [],
       allGroups: responses[2].data || [], participantSuggestions: responses[3].data || [],
-      gpayProfiles: responses[4].data || [], takeoutStatus: responses[5].data };
+      gpayProfiles: responses[4].data || [], takeoutStatus: responses[5]?.data };
   }, []);
   const { data: splitData, loading, error: loadError, retry: loadData } = useAsyncResource(loadSplits,
     { allBillGroups: [], suggestions: [], allGroups: [], participantSuggestions: [], gpayProfiles: [], takeoutStatus: null });
