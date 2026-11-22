@@ -10,9 +10,19 @@ public sealed partial class GPayEvidenceService
 {
     public sealed record ActivityPageRow(int Id, DateTime CreatedUtc, EvidencePayload Source, string? ProfileName, ActivityBankMatch? BankMatch);
     public sealed record ActivityPageResult(List<ActivityPageRow> Records, int TotalCount, int Page, int PageSize);
+    public sealed class ActivityFilters
+    {
+        public DateOnly? DateFrom { get; set; }
+        public DateOnly? DateTo { get; set; }
+        public decimal? MinAmount { get; set; }
+        public decimal? MaxAmount { get; set; }
+        public string? PaymentFlow { get; set; }
+        public string? AccountEnding { get; set; }
+        public string? SourceStatus { get; set; }
+    }
 
     public async Task<ActivityPageResult> ActivityPage(long userId, string section, int page, int pageSize,
-        string profileId, string search, string sort, string direction)
+        string profileId, string search, string sort, string direction, ActivityFilters? filters = null)
     {
         var kind = section switch {
             "activities" => "Activity", "orders" => "Order", "rewards" => "Cashback", "vouchers" => "Voucher",
@@ -22,7 +32,7 @@ public sealed partial class GPayEvidenceService
             throw new ArgumentException("Invalid pagination or sorting options.");
 
         using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
-        var result = await ReadActivityPageAsync(session, userId, kind, page, pageSize, profileId, search, sort, direction);
+        var result = await ReadActivityPageAsync(session, userId, kind, page, pageSize, profileId, search, sort, direction, filters);
         var pageRecords = result.Records;
         var totalCount = result.TotalCount;
         page = result.Page;
@@ -59,7 +69,7 @@ public sealed partial class GPayEvidenceService
 
     public static async Task<(IList<GPayEvidenceRecord> Records, int TotalCount, int Page)> ReadActivityPageAsync(
         NHibernate.ISession session, long userId, string kind, int page, int pageSize,
-        string profileId, string search, string sort, string direction)
+        string profileId, string search, string sort, string direction, ActivityFilters? filters = null)
     {
         if (page < 0 || pageSize < 1 || pageSize > 100 || sort is not ("date" or "name" or "amount") || direction is not ("asc" or "desc"))
             throw new ArgumentException("Invalid pagination or sorting options.");
@@ -96,16 +106,44 @@ public sealed partial class GPayEvidenceService
             where += $" and (lower(r.Payload) like :search escape '!' or lower({decoded}) like :search escape '!')";
         }
         var nameSql = "coalesce(" + string.Join(",", new[] { "CounterPartyName", "Description", "Summary", "Type" }.Select(f => $"nullif({SourceField(f)}, '')")) + ", 'Unnamed payment')";
-        var dateSql = "coalesce(" + string.Join(",", new[] { "Timestamp", "Time", "Date", "ExpiryTimestamp" }.Select(f => $"nullif({SourceField(f)}, '')")) + ", '1970-01-01')";
+        var dateSql = "coalesce(" + string.Join(",", new[] { "Timestamp", "Time", "Date", "ExpiryTimestamp" }.Select(f => $"nullif({SourceField(f)}, '')")) + ", null)";
+        var hasOffset = postgres ? $"{dateSql} ~ '(Z|[+-][0-9][0-9]:[0-9][0-9])$'"
+            : $"({dateSql} like '%Z' or substr({dateSql}, -6, 1) in ('+', '-'))";
+        var timestampSql = postgres
+            ? $"case when {hasOffset} then extract(epoch from cast({dateSql} as timestamptz)) else extract(epoch from cast({dateSql} as timestamp)) - 19800 end"
+            : $"cast(strftime('%s', {dateSql}) as integer) - case when {hasOffset} then 0 else 19800 end";
+        var amountSql = $"abs(cast({SourceField("Amount")} as decimal))";
+        filters ??= new ActivityFilters();
+        if (filters.DateFrom > filters.DateTo || filters.MinAmount > filters.MaxAmount || filters.MinAmount < 0 || filters.MaxAmount < 0)
+            throw new ArgumentException("Enter a valid date and amount range.");
+        if (filters.PaymentFlow is not (null or "outgoing" or "incoming"))
+            throw new ArgumentException("Unknown payment direction.");
+
+        // Use the same calendar day as the activity table (India Standard Time).
+        static long DayStart(DateOnly day) => new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromMinutes(330)).ToUnixTimeSeconds();
+        if (filters.DateFrom.HasValue) where += $" and {timestampSql} >= :dateFrom";
+        if (filters.DateTo.HasValue) where += $" and {timestampSql} < :dateEnd";
+        if (filters.MinAmount.HasValue) where += $" and {amountSql} >= cast(:minAmount as decimal)";
+        if (filters.MaxAmount.HasValue) where += $" and {amountSql} <= cast(:maxAmount as decimal)";
+        if (filters.PaymentFlow == "incoming") where += $" and {SourceField("Type")} = 'Received'";
+        if (filters.PaymentFlow == "outgoing") where += $" and {SourceField("Type")} in ('Paid', 'Sent')";
+        if (!string.IsNullOrWhiteSpace(filters.AccountEnding)) where += $" and {SourceField("AccountSuffix")} = :accountEnding";
+        if (!string.IsNullOrWhiteSpace(filters.SourceStatus)) where += $" and lower({SourceField("Status")}) = :sourceStatus";
         var sortSql = sort switch {
             "name" => $"lower({nameSql})",
             "amount" => $"cast(coalesce({SourceField("Amount")}, '0') as decimal)",
-            _ => postgres ? $"extract(epoch from cast({dateSql} as timestamptz))" : $"cast(strftime('%s', {dateSql}) as integer)"
+            _ => $"coalesce({timestampSql}, 0)"
         };
         NHibernate.ISQLQuery Bind(NHibernate.ISQLQuery query) {
             query.SetParameter("owner", userId).SetParameter("kind", kind);
             if (profileId != "all") query.SetParameter("profile", profileId);
             if (!string.IsNullOrEmpty(search)) query.SetParameter("search", "%" + search.ToLowerInvariant().Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%");
+            if (filters.DateFrom is { } from) query.SetParameter("dateFrom", DayStart(from));
+            if (filters.DateTo is { } to) query.SetParameter("dateEnd", DayStart(to) + 86400);
+            if (filters.MinAmount is { } min) query.SetParameter("minAmount", min);
+            if (filters.MaxAmount is { } max) query.SetParameter("maxAmount", max);
+            if (!string.IsNullOrWhiteSpace(filters.AccountEnding)) query.SetParameter("accountEnding", filters.AccountEnding.Trim());
+            if (!string.IsNullOrWhiteSpace(filters.SourceStatus)) query.SetParameter("sourceStatus", filters.SourceStatus.Trim().ToLowerInvariant());
             return query;
         }
         var totalCount = Convert.ToInt32(await Bind(session.CreateSQLQuery($"select count(*) from gpay_evidence_records r where {where}")).UniqueResultAsync());

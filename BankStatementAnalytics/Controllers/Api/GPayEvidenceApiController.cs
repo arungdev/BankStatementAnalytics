@@ -14,9 +14,10 @@ public class GPayEvidenceApiController : TenantControllerBase
     [HttpGet] public async Task<IActionResult> Get() => Ok(await _service.Workspace(CurrentUserId));
     [HttpGet("records")]
     public async Task<IActionResult> Records(string section = "activities", int page = 0, int pageSize = 20,
-        string profileId = "all", string search = "", string sort = "date", string direction = "desc")
+        string profileId = "all", string search = "", string sort = "date", string direction = "desc",
+        [FromQuery] GPayEvidenceService.ActivityFilters? filters = null)
     {
-        try { return Ok(await _service.ActivityPage(CurrentUserId, section, page, pageSize, profileId, search, sort, direction)); }
+        try { return Ok(await _service.ActivityPage(CurrentUserId, section, page, pageSize, profileId, search, sort, direction, filters)); }
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
     }
     [HttpPost("auto-match")] public async Task<IActionResult> AutoMatch() => Ok(await _service.AutoMatchActivities(CurrentUserId));

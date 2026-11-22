@@ -170,7 +170,9 @@ Check(GPayEvidenceService.IsCreator(split, names) && GPayEvidenceService.IsSelf(
 var pageRows = Enumerable.Range(1, 45).Select(id => new GPayEvidenceService.ActivityPageRow(
     id, day, new EvidencePayload($"page-{id}", JsonSerializer.Serialize(new {
         CounterPartyName = id == 3 ? "Needle merchant" : $"Merchant {id}", Amount = id,
-        Timestamp = day.AddDays(id).ToString("O"), Details = id == 4 ? "quoted \"reference\"" : ""
+        Timestamp = id == 3 ? "2026-10-04T18:30:00Z" : day.AddDays(id).ToString("O"),
+        Details = id == 4 ? "quoted \"reference\"" : "", Type = id % 2 == 0 ? "Received" : "Paid",
+        AccountSuffix = id % 2 == 0 ? "0123" : "5432", Status = id == 3 ? "Failed" : "Completed"
     }), "archive", id % 2 == 0 ? "second" : null), "Test profile", null)).ToList();
 GPayEvidenceService.ActivityPageResult Page(int index = 0, int size = 20, string profile = "all", string query = "", string field = "date", string direction = "desc") =>
     GPayEvidenceService.PageActivities(pageRows, index, size, profile, query, field, direction);
@@ -216,8 +218,8 @@ await pagingSession.SaveAsync(new GPayEvidenceRecord { OwnerUserId = 456, Kind =
 await pagingSession.SaveAsync(new GPayEvidenceRecord { OwnerUserId = 123, Kind = "Voucher", SourceKey = "other-section", Payload = JsonSerializer.Serialize(pageRows[0].Source) });
 await pagingSession.FlushAsync();
 pagingSession.Clear();
-async Task<(IList<GPayEvidenceRecord> Records, int TotalCount, int Page)> DbPage(int index = 0, string profile = "all", string query = "", string field = "date", string direction = "desc") =>
-    await GPayEvidenceService.ReadActivityPageAsync(pagingSession, 123, "Activity", index, 20, profile, query, field, direction);
+async Task<(IList<GPayEvidenceRecord> Records, int TotalCount, int Page)> DbPage(int index = 0, string profile = "all", string query = "", string field = "date", string direction = "desc", GPayEvidenceService.ActivityFilters? filters = null) =>
+    await GPayEvidenceService.ReadActivityPageAsync(pagingSession, 123, "Activity", index, 20, profile, query, field, direction, filters);
 var dbFirst = await DbPage();
 Check(dbFirst.TotalCount == 45 && dbFirst.Records.Count == 20 && dbFirst.Records[0].SourceKey == "page-45", "database paging bounds payloads and excludes other tenants and sections");
 var dbNext = await DbPage(1);
@@ -229,6 +231,14 @@ Check((await DbPage(query: "quoted \"reference\"")).Records.Single().SourceKey =
 Check((await DbPage(query: "%")).TotalCount == 0 && (await DbPage(query: "_")).TotalCount == 0, "database search treats SQL wildcards as literal input");
 Check((await DbPage(field: "amount", direction: "asc")).Records.First().SourceKey == "page-1", "database amount sorting is numeric");
 Check((await DbPage(99)).Page == 2 && (await DbPage(99)).Records.Count == 5, "database final page clamps oversized page requests");
+var sameDay = new DateOnly(2026, 10, 5);
+var filteredPage = await DbPage(5, profile: "default", query: "needle", filters: new() {
+    DateFrom = sameDay, DateTo = sameDay, MinAmount = 2.99m, MaxAmount = 3m,
+    PaymentFlow = "outgoing", SourceStatus = "failed", AccountEnding = "5432"
+});
+Check(filteredPage.TotalCount == 1 && filteredPage.Page == 0 && filteredPage.Records.Single().SourceKey == "page-3", "combined filters count before paging and include the start of the local day");
+var localDates = await DbPage(filters: new() { DateFrom = sameDay.AddDays(-1), DateTo = sameDay.AddDays(-1), AccountEnding = "0123" });
+Check(localDates.Records.Single().SourceKey == "page-2", "timestamps without an offset use the imported local date and preserve leading zeros in account endings");
 for (var index = 1; index <= 45; index++) {
     var bank = Bank(reference: $"insight-{index}", amount: 100, credit: false, date: day.AddDays(index));
     bank.CategoryOverride = "Food"; bank.Tags = index % 2 == 0 ? "other, food" : "seafood";

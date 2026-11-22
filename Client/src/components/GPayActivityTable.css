@@ -1,18 +1,19 @@
 .gpay-activity-list { min-width:0; }
 .gpay-activity-scroll { max-height:calc(100vh - 310px); min-height:180px; overflow:auto; border:1px solid var(--border-color,#e2e8f0); border-radius:12px; background:var(--surface,#fff); }
-.gpay-activity-table { width:100%; border-collapse:separate !important; border-spacing:0; table-layout:fixed; min-width:850px !important; }
+.gpay-activity-table { width:100%; border-collapse:separate !important; border-spacing:0; table-layout:fixed; min-width:470px !important; }
+.gpay-activity-table.has-bank { min-width:615px !important; }
 .gpay-activity-table th { position:sticky; top:0; z-index:1; background:var(--surface-2,#f4f5fa); padding:14px 16px !important; color:var(--text-muted,#64748b); text-transform:uppercase; font-size:11px; letter-spacing:.04em; text-align:left; }
-.gpay-activity-table th:first-child { width:85px; }
-.gpay-activity-table th:nth-child(3) { width:160px; }
-.gpay-activity-table th:nth-child(4) { width:180px; }
+.gpay-activity-table th:first-child { width:66px; text-align:center; }
+.gpay-activity-table th:nth-child(3) { width:120px; }
+.gpay-activity-table.has-bank th:nth-child(4) { width:145px; }
 .gpay-activity-bank-state { font-size:12px; color:var(--text-muted,#64748b); }
 .gpay-activity-match-options { border:0; background:transparent; color:var(--primary,#4f46e5); padding:4px 0; text-align:left; cursor:pointer; line-height:1.5; }
 .gpay-activity-match-options small { display:block; color:var(--text-muted,#64748b); }
 .gpay-activity-match-options:focus-visible { outline:2px solid var(--primary,#4f46e5); outline-offset:3px; border-radius:3px; }
-.gpay-activity-table th:last-child { width:145px; text-align:right; }
+.gpay-activity-table th:last-child { width:105px; text-align:right; }
 .gpay-activity-table th button { border:0; padding:0; border-radius:0; background:transparent; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; display:inline-flex; gap:5px; align-items:center; }
 .gpay-activity-table th[aria-sort="ascending"] button,.gpay-activity-table th[aria-sort="descending"] button { color:var(--primary,#4f46e5); }
-.gpay-activity-table td { padding:13px 16px !important; vertical-align:middle !important; border-bottom:1px solid var(--border-subtle,#e2e8f0); font-size:13px; }
+.gpay-activity-table td { padding:10px 16px !important; vertical-align:middle !important; border-bottom:1px solid var(--border-subtle,#e2e8f0); font-size:13px; }
 .gpay-activity-table tr:last-child td { border-bottom:0; }
 .gpay-activity-table tbody tr:hover { background:var(--surface-2,#f4f5fa); }
 .gpay-activity-table tbody tr { cursor:pointer; }
@@ -29,9 +30,10 @@
 .gpay-activity-meta { display:flex; align-items:center; gap:6px; margin-top:4px; font-size:11px; color:var(--text-muted,#64748b); min-width:0; }
 .gpay-activity-meta > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .gpay-activity-account { flex-shrink:0; padding:1px 5px; border:1px solid var(--border-subtle,#e2e8f0); border-radius:5px; font-size:10px; background:var(--surface-2,#f4f5fa); }
-.gpay-activity-status { font-size:12px; font-weight:500; }
+.gpay-activity-status { display:inline-block; border-radius:20px; padding:3px 7px; background:var(--surface-2,#f4f5fa); font-size:11px; font-weight:600; }
 .gpay-activity-status.is-complete { color:var(--success,#059669); }
 .gpay-activity-status.is-failed { color:var(--danger,#dc2626); }
+.gpay-activity-status.is-complete,.gpay-activity-status.is-failed { background:color-mix(in srgb,currentColor 9%,transparent); }
 .gpay-activity-table td small { font-size:11px; }
 .gpay-activity-table td button { white-space:nowrap; font-size:12px; margin:0; }
 .gpay-activity-table .gpay-activity-amount { text-align:right; font-weight:750; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
@@ -39,4 +41,8 @@
 .gpay-activity-amount.is-debit { color:var(--danger,#dc2626); }
 .gpay-activity-table .gpay-activity-empty { text-align:center; padding:32px !important; color:var(--text-muted,#64748b); }
 .gpay-activity-scroll:focus-visible { outline:2px solid var(--primary,#4f46e5); outline-offset:3px; }
-@media(max-width:640px) { .gpay-activity-scroll { max-height:65vh; } .gpay-activity-table { min-width:790px !important; } }
+@media(max-width:640px) {
+  .gpay-activity-scroll { max-height:65vh; }
+  .gpay-activity-table th,.gpay-activity-table td { padding-inline:9px !important; }
+  .gpay-activity-merchant { gap:7px; }
+}
