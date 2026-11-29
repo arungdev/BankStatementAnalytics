@@ -65,7 +65,7 @@
 }
 
 .ca-bank-option.active .ca-bank-label {
-  color: var(--primary);
+  color: var(--text-main);
 }
 
 .ca-bank-avatar {
@@ -74,7 +74,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-full);
   background: var(--primary-light);
-  color: var(--primary);
+  color: var(--text-main);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -14,6 +14,9 @@ namespace BankStatementAnalytics.Controllers.Api
     /// via <see cref="UpdateOptions"/>.
     /// </summary>
     [TypeFilter(typeof(UpdateInstallationGuard))]
+    [RequiresDeploymentFeature(DeploymentFeature.SoftwareUpdates)]
+    [RequiresDeploymentFeature(DeploymentFeature.DesktopInstaller,
+        nameof(StartDownload), nameof(CancelDownload), nameof(ApplyUpdate), nameof(DownloadFile))]
     public class UpdateApiController : UpdateApiControllerBase
     {
         public UpdateApiController(UpdateService updateService) : base(updateService) { }

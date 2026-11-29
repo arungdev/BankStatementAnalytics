@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
 namespace BankStatementAnalytics.Services;
 
-public sealed class SecurityBoundaryFilter(IConfiguration configuration, IWebHostEnvironment environment, ILogger<SecurityBoundaryFilter> logger)
+public sealed class SecurityBoundaryFilter(IConfiguration configuration, DeploymentCapabilities capabilities, ILogger<SecurityBoundaryFilter> logger)
     : IAsyncResourceFilter, IAsyncActionFilter
 {
     private static readonly SemaphoreSlim Uploads = new(1, 1);
@@ -13,12 +15,9 @@ public sealed class SecurityBoundaryFilter(IConfiguration configuration, IWebHos
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var request = context.HttpContext.Request;
-        var path = request.Path.Value?.ToLowerInvariant() ?? "";
+        var path = request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? "";
         var publicHosting = configuration.GetValue<bool>("Deployment:PublicHosting");
-        if (Tenancy.AppTenantRuntime.Enabled && path.StartsWith("/api/backup")) {
-            context.Result=new ObjectResult(new {message="Use tenant backup endpoints or operator database backups in schema tenancy mode."}) {StatusCode=403}; return;
-        }
-        if (GoogleCloudMode.PublicOnly(context.HttpContext, configuration) &&
+        if (!capabilities.IsEnabled(DeploymentFeature.LocalCredentials, request.IsHttps) &&
             (path is "/api/auth/login" or "/api/auth/register" or "/api/auth/setup" or "/api/auth/change-password"
                 || path == "/api/auth/users" && HttpMethods.IsPost(request.Method) || path.EndsWith("/reset-password")))
         {
@@ -30,13 +29,10 @@ public sealed class SecurityBoundaryFilter(IConfiguration configuration, IWebHos
             context.Result = new ObjectResult(new { message = "Create the first administrator through the private SSH setup tunnel." }) { StatusCode = 403 };
             return;
         }
-        var hostFileOperation = path.Contains("browse-folders") || path.Contains("preview-path") || path.Contains("import-takeout-path")
-            || path.EndsWith("import-takeout/status") || path.Contains("auto-import") && !HttpMethods.IsGet(request.Method);
-        if (hostFileOperation && !context.HttpContext.User.IsInRole("Admin")
-            || path.StartsWith("/api/test") && !environment.IsDevelopment()
-            || publicHosting && (hostFileOperation || path.StartsWith("/api/backup") || path.StartsWith("/api/update") || path.StartsWith("/api/network-access")))
+        if (context.ActionDescriptor is ControllerActionDescriptor action &&
+            !capabilities.Allows(action, context.HttpContext.User))
         {
-            context.Result = new ObjectResult(new { message = "This operation is unavailable on the public server." }) { StatusCode = 403 };
+            context.Result = new ObjectResult(new { message = "This operation is unavailable for this deployment or account." }) { StatusCode = 403 };
             logger.LogWarning("SecurityBoundaryDenied {Path}", request.Path);
             return;
         }
@@ -59,10 +55,7 @@ public sealed class SecurityBoundaryFilter(IConfiguration configuration, IWebHos
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var path = context.HttpContext.Request.Path.Value?.ToLowerInvariant() ?? "";
-        if (path == "/api/split-groups/import-takeout" && !context.ActionArguments.Values.OfType<IFormFile>().Any()
-            && (SecurityRuntime.PublicHosting || !context.HttpContext.User.IsInRole("Admin")))
-        { context.Result = new BadRequestObjectResult(new { message = "Select a file to upload." }); return; }
+        var path = context.HttpContext.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? "";
         if (path.StartsWith("/api/auth/"))
         {
             var login = path == "/api/auth/login";
@@ -106,7 +99,7 @@ public sealed class SecurityBoundaryFilter(IConfiguration configuration, IWebHos
             logger.LogInformation("SecurityAction {UserId} {Method} {Path} {Status}",
                 context.HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
                 context.HttpContext.Request.Method, context.HttpContext.Request.Path,
-                result.Exception != null ? 500 : (result.Result as ObjectResult)?.StatusCode ?? context.HttpContext.Response.StatusCode);
+                result.Exception != null ? 500 : (result.Result as IStatusCodeActionResult)?.StatusCode ?? context.HttpContext.Response.StatusCode);
         }
         finally { if (serializeAuthentication) AuthenticationChanges.Release(); }
     }

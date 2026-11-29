@@ -21,7 +21,9 @@ Optional isolated PostgreSQL schema testing: stop the normal local Docker applic
 Local-Docker.bat
 ```
 
-Rebuilds changed source using Docker's cache and restarts the local application. Database and workspace volumes remain. It does not build the Windows installer or export a large image TAR.
+Opens a menu. Choose **Build and start** to rebuild changed source using Docker's cache, or **Start existing image** to skip the build. Both options start the local application with its existing database and workspace volumes.
+
+Docker also caches npm downloads, NuGet HTTP responses, and Ubuntu package downloads between builds. The first build on a fresh builder, or the first build after a base-image update, can still take time to download image layers. Use `-NoBuild` when you only need to start the existing image.
 
 ```bat
 Local-Docker.bat -NoBuild

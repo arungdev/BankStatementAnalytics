@@ -1,6 +1,7 @@
 {
-  "source": "Common.Framework/Deployment",
   "sourceTreeDirty": true,
+  "schemaVersion": 1,
+  "sourceRevision": "3d68890a77d5e36a88db6414c4efd7bc89e27cf7",
   "artifacts": [
     {
       "path": "backup-key.ps1",
@@ -27,8 +28,24 @@
       "sha256": "8b2429018f815884f9d541f77c6c499fa2cb3eee57e3b77186714d48df6bafcb"
     },
     {
+      "path": "GoogleDriveUpload/DriveImportQueue.cs",
+      "sha256": "8d580352d28846843c7a0c3042fbb90bfc4c7ea9f4e1d622c518fc1314131a5a"
+    },
+    {
+      "path": "GoogleDriveUpload/GoogleDriveClient.cs",
+      "sha256": "430918bc19dda0debed14d7645d289262e1814cb70773fa1f4ff969b42d92b57"
+    },
+    {
+      "path": "GoogleDriveUpload/GoogleDriveImportWorker.cs",
+      "sha256": "d17b4d1141462560c541857e5a45a5ac48320354aa2bac749f4fd1e54d23a026"
+    },
+    {
+      "path": "GoogleDriveUpload/GoogleDriveUploads.cs",
+      "sha256": "5a95f92cfac1f64cc0d4b8f48fb1bec37f6c796401689863d31f1e32a1a52083"
+    },
+    {
       "path": "local-docker.ps1",
-      "sha256": "5bb649d28ca21e1f2b696a1c67a97f2f6079049b31ca8349016018ce047e537c"
+      "sha256": "db754713a077a917d3a718104b9e4aef808dd4f2517b1ccdf153e3acb12ab5ea"
     },
     {
       "path": "package-deployment.ps1",
@@ -41,6 +58,10 @@
     {
       "path": "project-config.sh",
       "sha256": "a47f4996e9d764d887612c609687dd732cf92698dfade061e8c34465e8a70036"
+    },
+    {
+      "path": "project-launcher.ps1",
+      "sha256": "703f6256da466992e2a3fda987467328d69e043ee479bb96f6476b4873e9de36"
     },
     {
       "path": "publish-image.ps1",
@@ -163,6 +184,5 @@
       "sha256": "a38bd792ee82991f5c8639e586ac450edda64b08c1a482c2e0e944feb496b4c2"
     }
   ],
-  "schemaVersion": 1,
-  "sourceRevision": "b57ad767f0ce8615bd5eaf3e174944ac382613d9"
+  "source": "Common.Framework/Deployment"
 }

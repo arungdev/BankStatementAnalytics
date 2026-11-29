@@ -19,6 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../deploy/common/GoogleDriveUpload/*.cs" Link="Common.GoogleDriveUpload/%(Filename)%(Extension)" />
     <Compile Include="../deploy/common/Source/*.cs" Link="Common.Deployment/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Tenancy/financial-baseline.sql" LogicalName="BankStatementAnalytics.Tenancy.financial-baseline.sql" />
     <Content Remove="log4net.config" />
@@ -62,6 +63,9 @@
 	<ItemGroup>
 		<Reference Include="Common.Framework">
 			<HintPath>lib\Common.Framework.dll</HintPath>
+		</Reference>
+		<Reference Include="Common.Framework.TransactionAi">
+			<HintPath>lib\Common.Framework.TransactionAi.dll</HintPath>
 		</Reference>
 	</ItemGroup>
 	<ItemGroup>

@@ -1,0 +1,240 @@
+diff --git a/package.json b/package.json
+index 75a75c7..bda9991 100644
+--- a/package.json
++++ b/package.json
+@@ -9,7 +9,7 @@
+   "exports": {
+     ".": "./dist/common-client.js",
+     "./styles.css": "./dist/common-client.css",
+-    "./core": "./dist/core.js"
++    "./core": { "types": "./dist/core.d.ts", "default": "./dist/core.js" }
+   },
+   "files": [
+     "dist"
+@@ -18,7 +18,7 @@
+     "*.css"
+   ],
+   "scripts": {
+-    "build": "vite build",
++    "build": "vite build && node scripts/copy-types.js",
+     "lint": "eslint .",
+     "vendor": "node scripts/vendor.js",
+     "release": "npm run build && npm run vendor",
+diff --git a/scripts/vendor.js b/scripts/vendor.js
+index 6f14cac..b9a55d4 100644
+--- a/scripts/vendor.js
++++ b/scripts/vendor.js
+@@ -44,7 +44,7 @@ writeFileSync(
+       module: './dist/common-client.js',
+       exports: {
+         '.': './dist/common-client.js',
+-        './core': './dist/core.js',
++        './core': { types: './dist/core.d.ts', default: './dist/core.js' },
+         './styles.css': './dist/common-client.css',
+       },
+       sideEffects: ['*.css'],
+diff --git a/src/ui/Drawer.jsx b/src/ui/Drawer.jsx
+index 1313b2b..952ab54 100644
+--- a/src/ui/Drawer.jsx
++++ b/src/ui/Drawer.jsx
+@@ -1,5 +1,6 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useEffect, useId, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
++import useDialogFocus from '../hooks/useDialogFocus';
+ import '../styles/ui.css';
+ 
+ // All drawers dock to the same right edge, so only one may be open at a time —
+@@ -23,6 +24,9 @@ let drawerSeq = 0;
+  */
+ export default function Drawer({ open, onClose, title, children, width = 450, onWidthChange, minWidth = 300, modal = true }) {
+   const [isResizing, setIsResizing] = useState(false);
++  const panelRef = useRef(null);
++  const titleId = useId();
++  useDialogFocus(open && modal, panelRef, onClose);
+ 
+   const [drawerId] = useState(() => ++drawerSeq);
+   const onCloseRef = useRef(onClose);
+@@ -71,17 +75,30 @@ export default function Drawer({ open, onClose, title, children, width = 450, on
+   return createPortal(
+     <>
+       {modal && <div className="ui-drawer-backdrop" onClick={onClose} />}
+-      <div className="ui-drawer" style={{ width: `${width}px` }}>
++      <div className="ui-drawer" ref={panelRef} tabIndex={-1} role={modal ? 'dialog' : 'region'} aria-modal={modal ? true : undefined} aria-labelledby={titleId} style={{ width: `${width}px`, maxWidth: '100vw' }}>
+         {onWidthChange && (
+           <div
+             className="ui-drawer-resize-handle"
++            role="separator"
++            tabIndex={0}
++            aria-label="Resize details panel"
++            aria-orientation="vertical"
++            aria-valuemin={minWidth}
++            aria-valuemax={Math.max(minWidth, window.innerWidth - 50)}
++            aria-valuenow={width}
++            onKeyDown={event => {
++              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
++              event.preventDefault();
++              const maximum = Math.max(minWidth, window.innerWidth - 50);
++              onWidthChange?.(Math.max(minWidth, Math.min(maximum, width + (event.key === 'ArrowLeft' ? 20 : -20))));
++            }}
+             onMouseDown={() => setIsResizing(true)}
+             style={{ backgroundColor: isResizing ? 'var(--primary)' : 'transparent' }}
+           />
+         )}
+         <div className="ui-drawer-header">
+-          <h2>{title}</h2>
+-          <button className="ui-drawer-close" onClick={onClose}>&times;</button>
++          <h2 id={titleId}>{title}</h2>
++          <button type="button" className="ui-drawer-close" onClick={onClose} aria-label="Close details">&times;</button>
+         </div>
+         <div className="ui-drawer-body">
+           {children}
+diff --git a/src/ui/Modal.jsx b/src/ui/Modal.jsx
+index 0a085bd..8b4997c 100644
+--- a/src/ui/Modal.jsx
++++ b/src/ui/Modal.jsx
+@@ -1,5 +1,6 @@
+-import { useEffect } from 'react';
++import { useId, useRef } from 'react';
+ import { createPortal } from 'react-dom';
++import useDialogFocus from '../hooks/useDialogFocus';
+ import '../styles/ui.css';
+ 
+ /**
+@@ -21,12 +22,10 @@ import '../styles/ui.css';
+  *   children  — body content
+  */
+ export default function Modal({ open, onClose, dismissible = true, title, subtitle, width = 420, footer, zIndex, children }) {
+-  useEffect(() => {
+-    if (!open || !dismissible) return;
+-    const onKeyDown = (e) => { if (e.key === 'Escape') onClose?.(); };
+-    window.addEventListener('keydown', onKeyDown);
+-    return () => window.removeEventListener('keydown', onKeyDown);
+-  }, [open, dismissible, onClose]);
++  const panelRef = useRef(null);
++  const titleId = useId();
++  const subtitleId = useId();
++  useDialogFocus(open, panelRef, onClose, dismissible);
+ 
+   if (!open) return null;
+ 
+@@ -41,16 +40,21 @@ export default function Modal({ open, onClose, dismissible = true, title, subtit
+     >
+       <div
+         className="ui-modal"
++        ref={panelRef}
++        tabIndex={-1}
+         style={{ width }}
+         role="dialog"
+         aria-modal="true"
++        aria-labelledby={title ? titleId : undefined}
++        aria-label={title ? undefined : 'Dialog'}
++        aria-describedby={subtitle ? subtitleId : undefined}
+         onClick={(e) => e.stopPropagation()}
+       >
+         {(title || (onClose && dismissible)) && (
+           <div className={`ui-modal-header${subtitle ? ' with-sub' : ''}`}>
+             <div className="ui-modal-header-text">
+-              {title && <h3 className="ui-modal-title">{title}</h3>}
+-              {subtitle && <p className="ui-modal-subtitle">{subtitle}</p>}
++              {title && <h3 id={titleId} className="ui-modal-title">{title}</h3>}
++              {subtitle && <p id={subtitleId} className="ui-modal-subtitle">{subtitle}</p>}
+             </div>
+             {onClose && dismissible && (
+               <button className="ui-modal-close" onClick={onClose} aria-label="Close" title="Close">
+diff --git a/scripts/copy-types.js b/scripts/copy-types.js
+new file mode 100644
+--- /dev/null
++++ b/scripts/copy-types.js
+@@ -0,0 +1,3 @@
++import { copyFile } from 'node:fs/promises';
++
++await copyFile(new URL('../src/core.d.ts', import.meta.url), new URL('../dist/core.d.ts', import.meta.url));
+diff --git a/src/core.d.ts b/src/core.d.ts
+new file mode 100644
+--- /dev/null
++++ b/src/core.d.ts
+@@ -0,0 +1,26 @@
++import type { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosStatic } from 'axios';
++
++export interface StorageAdapter {
++  getItem(key: string): string | null;
++  setItem(key: string, value: string): void;
++  removeItem(key: string): void;
++}
++export function createSafeStorage(resolveStorage: () => Partial<StorageAdapter> | null | undefined): StorageAdapter;
++export const browserStorage: StorageAdapter;
++export function readStoredStringSet(key: string, storage?: StorageAdapter): Set<string>;
++export function writeStoredStringSet(key: string, values: Iterable<unknown>, limit?: number, storage?: StorageAdapter): void;
++export function preferenceKey(namespace: string, user: unknown, scope: unknown, page: string, field: string): string;
++export function oneOf<T>(...values: T[]): (value: unknown) => value is T;
++export const preferenceValidators: Record<'pageSize' | 'amount' | 'width' | 'page', (value: unknown) => boolean>;
++export function readViewPreference<T>(storage: StorageAdapter, key: string, fallback: T, validate?: (value: unknown) => boolean, legacyKey?: string): T;
++export function writeViewPreference<T>(storage: StorageAdapter, key: string, value: T): void;
++export function startGuardedRequest<T>(load: (signal: AbortSignal) => T | PromiseLike<T>, onSuccess: (data: T) => void, onError: (error: unknown) => void): () => void;
++export function apiErrorMessage(error: unknown, fallback: string): string;
++export interface ApiClientOptions extends AxiosRequestConfig {
++  loginPath?: string;
++  publicPaths?: string[];
++  onUnauthorized?: (error: AxiosError) => void;
++  transport?: Pick<AxiosStatic, 'create'>;
++  resolveLocation?: () => Pick<Location, 'pathname' | 'href'> | null | undefined;
++}
++export function createApiClient(options?: ApiClientOptions): AxiosInstance;
+diff --git a/src/hooks/useDialogFocus.js b/src/hooks/useDialogFocus.js
+new file mode 100644
+--- /dev/null
++++ b/src/hooks/useDialogFocus.js
+@@ -0,0 +1,52 @@
++import { useEffect, useInsertionEffect, useRef } from 'react';
++
++const dialogs = [];
++const selector = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
++
++// Shared by portalled dialogs. Only the top dialog handles focus and Escape,
++// so opening a nested dialog does not close or focus its parent accidentally.
++export default function useDialogFocus(open, panelRef, onClose, dismissible = true) {
++  const closeRef = useRef(onClose);
++  const previousRef = useRef(null);
++  useInsertionEffect(() => { if (open) previousRef.current = document.activeElement; }, [open]);
++  useEffect(() => { closeRef.current = onClose; }, [onClose]);
++  useEffect(() => {
++    const panel = panelRef.current;
++    if (!open || !panel) return;
++    const previous = previousRef.current;
++    dialogs.push(panel);
++    const top = () => dialogs.at(-1) === panel;
++    const fields = () => [...panel.querySelectorAll(selector)].filter(element => element.tabIndex >= 0 && element.getClientRects().length && !element.closest('[inert]'));
++    const focusFirst = () => (fields()[0] ?? panel).focus();
++    if (!panel.contains(document.activeElement)) focusFirst();
++    const onKey = event => {
++      if (!top()) return;
++      if (event.key === 'Escape') {
++        event.stopImmediatePropagation();
++        event.preventDefault();
++        if (dismissible) closeRef.current?.();
++      } else if (event.key === 'Tab') {
++        const controls = fields();
++        const first = controls[0];
++        const last = controls.at(-1);
++        if (!first) { event.preventDefault(); panel.focus(); }
++        else if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
++          event.preventDefault(); last.focus();
++        } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
++          event.preventDefault(); first.focus();
++        }
++      }
++    };
++    const onFocus = event => { if (top() && !panel.contains(event.target)) focusFirst(); };
++    document.addEventListener('keydown', onKey, true);
++    document.addEventListener('focusin', onFocus, true);
++    return () => {
++      const wasTop = top();
++      const index = dialogs.indexOf(panel);
++      if (index >= 0) dialogs.splice(index, 1);
++      document.removeEventListener('keydown', onKey, true);
++      document.removeEventListener('focusin', onFocus, true);
++      if (wasTop && previous?.isConnected) previous.focus();
++    };
++  }, [open, panelRef, dismissible]);
++}

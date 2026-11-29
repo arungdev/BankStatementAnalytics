@@ -1,13 +1,18 @@
 # Vendored dependencies
 
-The backend uses `BankStatementAnalytics/lib/Common.Framework.dll`; the frontend
-uses the generated `Client/vendor/common-client` bundle. Both are built in private
-repositories and committed so a public clone can compile without those sources.
+The backend uses `Common.Framework.dll` and `Common.Framework.TransactionAi.dll`
+from `BankStatementAnalytics/lib/`. The frontend uses the generated
+`Client/vendor/common-client` bundle. The private source repositories build
+these artifacts, and a public clone uses the checked-in copies.
 
-`vendor-manifest.json` records the exact SHA-256 of the backend DLL and frontend
+`vendor-manifest.json` records the SHA-256 of the backend DLLs and frontend
 runtime assets. CI verifies these hashes with `node scripts/verify-vendor.mjs`.
-The original source revisions are currently unknown; checksums establish artifact
-identity, not independent source reproducibility.
+The provenance entries record the source revisions and build commands where available.
+
+Build the Transaction AI module from the repository root with
+`dotnet build Common.Framework/TransactionAi/Common.Framework.TransactionAi.csproj -c Release`.
+Copy the resulting `net8.0/Common.Framework.TransactionAi.dll` from the module's
+Release output into `BankStatementAnalytics/lib/`.
 
 When updating either library:
 

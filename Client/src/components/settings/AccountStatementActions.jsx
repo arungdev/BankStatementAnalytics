@@ -1,5 +1,5 @@
 import { canEditWorkspace } from '../../utils/workspacePermissions';
-import useAuthenticationOptions from '../../hooks/useAuthenticationOptions';
+import useDeploymentFeature from '../../hooks/useDeploymentFeature';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Drawer, EmptyState, Modal, Tabs, useAuth } from '@common/client';
@@ -10,7 +10,7 @@ import useAsyncResource from '../../hooks/useAsyncResource';
 import api from '../../api/client';
 import { revertStatement, retryAutoImport } from '../../api/statements';
 export default function AccountStatementActions({ account }) {
- const { isAdmin, role } = useAuth(); const canEdit = canEditWorkspace(role); const options = useAuthenticationOptions(); const canManageServer = isAdmin && !options.cloudGoogleOnly; const navigate = useNavigate();
+ const { role } = useAuth(); const canEdit = canEditWorkspace(role); const canManageServer = useDeploymentFeature('hostFiles'); const importHistoryEnabled = useDeploymentFeature('importHistory'); const navigate = useNavigate();
  const [showUpload, setShowUpload] = useState(false);
  const [uploadHistoryOpen, setUploadHistoryOpen] = useState(false);
  const [uploadTab, setUploadTab] = useState('success');
@@ -21,9 +21,9 @@ export default function AccountStatementActions({ account }) {
  const closeUploadHistory = () => setUploadHistoryOpen(false);
  const loadHistory = useCallback(async signal => {
   if (!uploadHistoryOpen) return { uploads: [], importFails: [] };
-  const [success, failures] = await Promise.all([api.get('/statements/uploads', { signal }), api.get('/statements/auto-imports', { signal, params: { accountId: account.id } })]);
-  return { uploads: (success.data || []).filter(u => String(u.accountId) === String(account.id)).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)), importFails: (failures.data || []).filter(f => f.status === 'Failed' && String(f.accountId) === String(account.id)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) };
- }, [uploadHistoryOpen, account.id]);
+  const [success, failures] = await Promise.all([api.get('/statements/uploads', { signal }), importHistoryEnabled ? api.get('/statements/auto-imports', { signal, params: { accountId: account.id } }) : null]);
+  return { uploads: (success.data || []).filter(u => String(u.accountId) === String(account.id)).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)), importFails: (failures?.data || []).filter(f => f.status === 'Failed' && String(f.accountId) === String(account.id)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) };
+ }, [uploadHistoryOpen, account.id, importHistoryEnabled]);
  const { data, loading: loadingUploads, error, retry } = useAsyncResource(loadHistory, { uploads: [], importFails: [] });
  const { uploads, importFails } = data;
  const showNewTransactions = upload => navigate('/transactions?accountId=' + encodeURIComponent(account.id) + '&uploadId=' + encodeURIComponent(upload.id));
@@ -75,16 +75,16 @@ export default function AccountStatementActions({ account }) {
             <div style={{ marginBottom: '14px' }}>
               <Tabs
                 variant="underline"
-                active={uploadTab}
+                active={importHistoryEnabled ? uploadTab : 'success'}
                 onChange={setUploadTab}
                 tabs={[
                   { key: 'success', label: 'Imported', count: uploads.length },
-                  { key: 'failed', label: 'Failed', count: importFails.length },
+                  ...(importHistoryEnabled ? [{ key: 'failed', label: 'Failed', count: importFails.length }] : []),
                 ]}
               />
             </div>
 
-            {uploadTab === 'success' ? (
+            {(!importHistoryEnabled || uploadTab === 'success') ? (
               uploads.length === 0 ? (
                 <EmptyState message="No statements have been imported for this account yet." />
               ) : (

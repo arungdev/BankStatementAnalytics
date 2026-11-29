@@ -30,7 +30,7 @@ public partial class GPayTakeoutService
         if (userId == firstUser && File.Exists(legacy))
         {
             var config = JsonSerializer.Deserialize<GPayAutoImportConfigDto>(await File.ReadAllTextAsync(legacy), GPayEvidenceService.Json) ?? new();
-            if (SecurityRuntime.PublicHosting) { config.WatchEnabled = false; config.WatchFolderPath = null; }
+            if (!SecurityRuntime.HostFilesEnabled) { config.WatchEnabled = false; config.WatchFolderPath = null; }
             return config;
         }
         return new GPayAutoImportConfigDto { WatchEnabled = false, WatchFolderPath = null };
@@ -65,15 +65,15 @@ public partial class GPayTakeoutService
         return await GetAutoImportConfigAsync(userId, config.ProfileId);
     }
 
-    private async Task ValidateProfileConfigAsync(long userId, GPayAutoImportConfigDto config)
+    private async Task ValidateProfileConfigAsync(long userId, GPayAutoImportConfigDto config, bool validateHostFolder = true)
     {
-        if (SecurityRuntime.PublicHosting && (config.WatchEnabled || !string.IsNullOrWhiteSpace(config.WatchFolderPath)))
+        if (validateHostFolder && !SecurityRuntime.HostFilesEnabled && (config.WatchEnabled || !string.IsNullOrWhiteSpace(config.WatchFolderPath)))
             throw new ArgumentException("Server watch folders are disabled for public hosting. Upload your own export instead.");
         if (config.ProfileId != null && (string.IsNullOrWhiteSpace(config.UserName) || config.UserName.Length < 2 || config.UserName.Length > 250)) throw new ArgumentException("Enter your exact name in this GPay profile.");
         using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
         var owned = await session.Query<Account>().Where(account => account.OwnerUserId == userId).Select(account => account.Id).ToListAsync();
         if (config.BankAccountIds.Any(id => !owned.Contains(id))) throw new ArgumentException("A selected bank account is not owned by this user.");
-        if (string.IsNullOrWhiteSpace(config.WatchFolderPath)) return;
+        if (!validateHostFolder || string.IsNullOrWhiteSpace(config.WatchFolderPath)) return;
         if (Common.Framework.Auth.AuthService.GetUser(userId)?.Role != Common.Framework.Auth.AppRole.Admin)
             throw new ArgumentException("Only a server administrator can configure watch folders.");
         var path = Path.GetFullPath(config.WatchFolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

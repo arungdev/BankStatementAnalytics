@@ -2,12 +2,15 @@ import { useState, useEffect } from 'react';
 import { FiEye, FiEyeOff, FiUserPlus, FiSlash, FiTrash2, FiRotateCcw } from 'react-icons/fi';
 import api from '../api/client';
 import { Badge, useAuth } from "@common/client";
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 import { apiErrorMessage } from '../utils/apiError';
 
 export default function ProfileSettings() {
   const { username, role, isAdmin } = useAuth();
   const options = useAuthenticationOptions();
+  const localCredentials = useDeploymentFeature('localCredentials');
+  const googleLink = useDeploymentFeature('googleLink');
   const [googleProfile, setGoogleProfile] = useState(null);
   useEffect(() => {
     if (options.googleOnly) api.get('/auth/google/profile').then(({ data }) => setGoogleProfile(data)).catch(() => {});
@@ -20,8 +23,8 @@ export default function ProfileSettings() {
         <h2 className="profile-group-title">Account</h2>
         <IdentityCard username={googleProfile?.displayName || username} role={role} />
         {options.googleOnly && <p>{googleProfile?.email} · Signed in with Google</p>}
-        {!options.googleOnly && <ChangePasswordCard />}
-        {options.google && !options.cloudGoogleOnly && <form method="post" action="/api/auth/google/link" className="settings-row">
+        {localCredentials && <ChangePasswordCard />}
+        {googleLink && <form method="post" action="/api/auth/google/link" className="settings-row">
           <div className="settings-row-main"><h3 className="settings-row-title">Google sign-in</h3>
             <p className="settings-row-sub">Link Google to this account. Sign in again first if your session is older than ten minutes.</p>
             <button className="btn btn-secondary" type="submit">Link Google account</button>

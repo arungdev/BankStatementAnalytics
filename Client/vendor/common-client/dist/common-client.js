@@ -1,6 +1,6 @@
 import { a as e, c as t, d as n, f as r, i, l as a, n as o, o as s, r as c, s as l, t as u, u as d } from "./core-C3yyRqfR.js";
 import { Fragment as f, jsx as p, jsxs as m } from "react/jsx-runtime";
-import { createContext as h, useCallback as g, useContext as _, useEffect as v, useId as y, useLayoutEffect as b, useMemo as x, useRef as S, useState as C } from "react";
+import { createContext as h, useCallback as g, useContext as _, useEffect as v, useId as y, useInsertionEffect as ee, useLayoutEffect as b, useMemo as x, useRef as S, useState as C } from "react";
 import { createPortal as w } from "react-dom";
 import { FiCheck as T, FiChevronDown as E } from "react-icons/fi";
 //#region src/utils/avatar.js
@@ -14,11 +14,11 @@ var D = [
 	["#fdf2f8", "#db2777"],
 	["#eff6ff", "#2563eb"],
 	["#f0fdfa", "#0d9488"]
-], ee = (e = "") => {
+], te = (e = "") => {
 	let t = 0;
 	for (let n = 0; n < e.length; n++) t = t * 31 + e.charCodeAt(n) | 0;
 	return Math.abs(t);
-}, O = (e) => D[ee(e || "?") % D.length], k = (e = "") => {
+}, O = (e) => D[te(e || "?") % D.length], k = (e = "") => {
 	let t = e.trim().split(/\s+/).filter(Boolean);
 	return t.length === 0 ? "?" : t.length === 1 ? t[0].slice(0, 2).toUpperCase() : (t[0][0] + t[t.length - 1][0]).toUpperCase();
 };
@@ -63,20 +63,59 @@ function M({ variant: e = "secondary", className: t = "", children: n, ...r }) {
 	});
 }
 //#endregion
+//#region src/hooks/useDialogFocus.js
+var N = [], ne = "button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex=\"-1\"])";
+function P(e, t, n, r = !0) {
+	let i = S(n), a = S(null);
+	ee(() => {
+		e && (a.current = document.activeElement);
+	}, [e]), v(() => {
+		i.current = n;
+	}, [n]), v(() => {
+		let n = t.current;
+		if (!e || !n) return;
+		let o = a.current;
+		N.push(n);
+		let s = () => N.at(-1) === n, c = () => [...n.querySelectorAll(ne)].filter((e) => e.tabIndex >= 0 && e.getClientRects().length && !e.closest("[inert]")), l = () => (c()[0] ?? n).focus();
+		n.contains(document.activeElement) || l();
+		let u = (e) => {
+			if (s()) {
+				if (e.key === "Escape") e.stopImmediatePropagation(), e.preventDefault(), r && i.current?.();
+				else if (e.key === "Tab") {
+					let t = c(), r = t[0], i = t.at(-1);
+					r ? e.shiftKey && (document.activeElement === r || !n.contains(document.activeElement)) ? (e.preventDefault(), i.focus()) : !e.shiftKey && (document.activeElement === i || !n.contains(document.activeElement)) && (e.preventDefault(), r.focus()) : (e.preventDefault(), n.focus());
+				}
+			}
+		}, d = (e) => {
+			s() && !n.contains(e.target) && l();
+		};
+		return document.addEventListener("keydown", u, !0), document.addEventListener("focusin", d, !0), () => {
+			let e = s(), t = N.indexOf(n);
+			t >= 0 && N.splice(t, 1), document.removeEventListener("keydown", u, !0), document.removeEventListener("focusin", d, !0), e && o?.isConnected && o.focus();
+		};
+	}, [
+		e,
+		t,
+		r
+	]);
+}
+//#endregion
 //#region src/ui/Drawer.jsx
-var N = "ui-drawer-open", te = 0;
-function ne({ open: e, onClose: t, title: n, children: r, width: i = 450, onWidthChange: a, minWidth: o = 300, modal: s = !0 }) {
-	let [c, l] = C(!1), [u] = C(() => ++te), d = S(t);
+var F = "ui-drawer-open", re = 0;
+function ie({ open: e, onClose: t, title: n, children: r, width: i = 450, onWidthChange: a, minWidth: o = 300, modal: s = !0 }) {
+	let [c, l] = C(!1), u = S(null), d = y();
+	P(e && s, u, t);
+	let [h] = C(() => ++re), g = S(t);
 	return v(() => {
-		d.current = t;
+		g.current = t;
 	}), v(() => {
 		if (!e) return;
-		window.dispatchEvent(new CustomEvent(N, { detail: u }));
+		window.dispatchEvent(new CustomEvent(F, { detail: h }));
 		let t = (e) => {
-			e.detail !== u && d.current?.();
+			e.detail !== h && g.current?.();
 		};
-		return window.addEventListener(N, t), () => window.removeEventListener(N, t);
-	}, [e, u]), v(() => {
+		return window.addEventListener(F, t), () => window.removeEventListener(F, t);
+	}, [e, h]), v(() => {
 		if (!c) return;
 		let e = (e) => {
 			let t = window.innerWidth - e.clientX;
@@ -94,18 +133,44 @@ function ne({ open: e, onClose: t, title: n, children: r, width: i = 450, onWidt
 		onClick: t
 	}), /* @__PURE__ */ m("div", {
 		className: "ui-drawer",
-		style: { width: `${i}px` },
+		ref: u,
+		tabIndex: -1,
+		role: s ? "dialog" : "region",
+		"aria-modal": s ? !0 : void 0,
+		"aria-labelledby": d,
+		style: {
+			width: `${i}px`,
+			maxWidth: "100vw"
+		},
 		children: [
 			a && /* @__PURE__ */ p("div", {
 				className: "ui-drawer-resize-handle",
+				role: "separator",
+				tabIndex: 0,
+				"aria-label": "Resize details panel",
+				"aria-orientation": "vertical",
+				"aria-valuemin": o,
+				"aria-valuemax": Math.max(o, window.innerWidth - 50),
+				"aria-valuenow": i,
+				onKeyDown: (e) => {
+					if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+					e.preventDefault();
+					let t = Math.max(o, window.innerWidth - 50);
+					a?.(Math.max(o, Math.min(t, i + (e.key === "ArrowLeft" ? 20 : -20))));
+				},
 				onMouseDown: () => l(!0),
 				style: { backgroundColor: c ? "var(--primary)" : "transparent" }
 			}),
 			/* @__PURE__ */ m("div", {
 				className: "ui-drawer-header",
-				children: [/* @__PURE__ */ p("h2", { children: n }), /* @__PURE__ */ p("button", {
+				children: [/* @__PURE__ */ p("h2", {
+					id: d,
+					children: n
+				}), /* @__PURE__ */ p("button", {
+					type: "button",
 					className: "ui-drawer-close",
 					onClick: t,
+					"aria-label": "Close details",
 					children: "×"
 				})]
 			}),
@@ -118,7 +183,7 @@ function ne({ open: e, onClose: t, title: n, children: r, width: i = 450, onWidt
 }
 //#endregion
 //#region src/ui/EmptyState.jsx
-function re({ icon: e, title: t, message: n, subtitle: r, action: i, compact: a = !1 }) {
+function ae({ icon: e, title: t, message: n, subtitle: r, action: i, compact: a = !1 }) {
 	let o = n ?? r;
 	return /* @__PURE__ */ m("div", {
 		className: `ui-empty-state${a ? " compact" : ""}`,
@@ -141,26 +206,22 @@ function re({ icon: e, title: t, message: n, subtitle: r, action: i, compact: a 
 }
 //#endregion
 //#region src/ui/Modal.jsx
-function P({ open: e, onClose: t, dismissible: n = !0, title: r, subtitle: i, width: a = 420, footer: o, zIndex: s, children: c }) {
-	return v(() => {
-		if (!e || !n) return;
-		let r = (e) => {
-			e.key === "Escape" && t?.();
-		};
-		return window.addEventListener("keydown", r), () => window.removeEventListener("keydown", r);
-	}, [
-		e,
-		n,
-		t
-	]), e ? w(/* @__PURE__ */ p("div", {
+function I({ open: e, onClose: t, dismissible: n = !0, title: r, subtitle: i, width: a = 420, footer: o, zIndex: s, children: c }) {
+	let l = S(null), u = y(), d = y();
+	return P(e, l, t, n), e ? w(/* @__PURE__ */ p("div", {
 		className: "ui-modal-backdrop",
 		style: s ? { zIndex: s } : void 0,
 		onClick: n ? t : void 0,
 		children: /* @__PURE__ */ m("div", {
 			className: "ui-modal",
+			ref: l,
+			tabIndex: -1,
 			style: { width: a },
 			role: "dialog",
 			"aria-modal": "true",
+			"aria-labelledby": r ? u : void 0,
+			"aria-label": r ? void 0 : "Dialog",
+			"aria-describedby": i ? d : void 0,
 			onClick: (e) => e.stopPropagation(),
 			children: [
 				(r || t && n) && /* @__PURE__ */ m("div", {
@@ -168,9 +229,11 @@ function P({ open: e, onClose: t, dismissible: n = !0, title: r, subtitle: i, wi
 					children: [/* @__PURE__ */ m("div", {
 						className: "ui-modal-header-text",
 						children: [r && /* @__PURE__ */ p("h3", {
+							id: u,
 							className: "ui-modal-title",
 							children: r
 						}), i && /* @__PURE__ */ p("p", {
+							id: d,
 							className: "ui-modal-subtitle",
 							children: i
 						})]
@@ -196,17 +259,17 @@ function P({ open: e, onClose: t, dismissible: n = !0, title: r, subtitle: i, wi
 }
 //#endregion
 //#region src/ui/Select.jsx
-var F = 240, I = 6;
-function L({ options: e = [], value: t, onChange: n, placeholder: r = "Select…", disabled: i = !1 }) {
+var L = 240, R = 6;
+function z({ options: e = [], value: t, onChange: n, placeholder: r = "Select…", disabled: i = !1 }) {
 	let [a, o] = C(!1), [s, c] = C(-1), [l, u] = C(null), d = S(null), f = S(null), h = S(null), g = e.find((e) => e.value === t);
 	b(() => {
 		if (!a || !f.current) return;
-		let e = f.current.getBoundingClientRect(), t = window.innerHeight - e.bottom - I, n = t < 160 && e.top > t, r = Math.min(F, (n ? e.top : t) - I);
+		let e = f.current.getBoundingClientRect(), t = window.innerHeight - e.bottom - R, n = t < 160 && e.top > t, r = Math.min(L, (n ? e.top : t) - R);
 		u({
 			left: e.left,
 			width: e.width,
 			maxHeight: r,
-			...n ? { bottom: window.innerHeight - e.top + I } : { top: e.bottom + I }
+			...n ? { bottom: window.innerHeight - e.top + R } : { top: e.bottom + R }
 		});
 	}, [a]), v(() => {
 		if (!a) return;
@@ -289,7 +352,7 @@ function L({ options: e = [], value: t, onChange: n, placeholder: r = "Select…
 }
 //#endregion
 //#region src/ui/Switch.jsx
-function R({ checked: e = !1, onChange: t, disabled: n, label: r, describedBy: i, size: a }) {
+function B({ checked: e = !1, onChange: t, disabled: n, label: r, describedBy: i, size: a }) {
 	return /* @__PURE__ */ p("button", {
 		type: "button",
 		role: "switch",
@@ -304,7 +367,7 @@ function R({ checked: e = !1, onChange: t, disabled: n, label: r, describedBy: i
 }
 //#endregion
 //#region src/ui/Tabs.jsx
-function z({ tabs: e = [], active: t, onChange: n, variant: r = "pills" }) {
+function V({ tabs: e = [], active: t, onChange: n, variant: r = "pills" }) {
 	return /* @__PURE__ */ p("div", {
 		className: `ui-tabs ui-tabs--${r}`,
 		role: "tablist",
@@ -322,7 +385,7 @@ function z({ tabs: e = [], active: t, onChange: n, variant: r = "pills" }) {
 }
 //#endregion
 //#region src/hooks/usePersistedState.js
-function B(e, t) {
+function H(e, t) {
 	let [n, r] = C(() => {
 		try {
 			let n = localStorage.getItem(e);
@@ -339,10 +402,10 @@ function B(e, t) {
 }
 //#endregion
 //#region src/theme/ThemeContext.jsx
-var V = h(null), H = {
+var U = h(null), W = {
 	light: "#4f46e5",
 	dark: "#0f1117"
-}, U = [
+}, G = [
 	{
 		id: "small",
 		label: "Small",
@@ -364,11 +427,11 @@ var V = h(null), H = {
 		scale: 1.2
 	}
 ];
-function W() {
+function K() {
 	return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
-function G({ children: e, themeColors: t = H }) {
-	let [n, r] = B("themePreference", "system"), [i, a] = C(W), [o, s] = B("fontSizePreference", "default");
+function q({ children: e, themeColors: t = W }) {
+	let [n, r] = H("themePreference", "system"), [i, a] = C(K), [o, s] = H("fontSizePreference", "default");
 	v(() => {
 		let e = window.matchMedia("(prefers-color-scheme: dark)"), t = (e) => a(e.matches ? "dark" : "light");
 		return e.addEventListener("change", t), () => e.removeEventListener("change", t);
@@ -379,7 +442,7 @@ function G({ children: e, themeColors: t = H }) {
 		let e = document.querySelector("meta[name=\"theme-color\"]");
 		e && e.setAttribute("content", t[c]);
 	}, [c, t]), v(() => {
-		let e = U.find((e) => e.id === o) ?? U[1];
+		let e = G.find((e) => e.id === o) ?? G[1];
 		document.documentElement.style.setProperty("--font-scale", String(e.scale));
 	}, [o]);
 	let l = x(() => ({
@@ -395,23 +458,23 @@ function G({ children: e, themeColors: t = H }) {
 		o,
 		s
 	]);
-	return /* @__PURE__ */ p(V.Provider, {
+	return /* @__PURE__ */ p(U.Provider, {
 		value: l,
 		children: e
 	});
 }
 //#endregion
 //#region src/theme/useTheme.js
-function K() {
-	return _(V);
+function J() {
+	return _(U);
 }
 //#endregion
 //#region src/theme/chartTheme.js
-function q(e) {
+function Y(e) {
 	return getComputedStyle(document.documentElement).getPropertyValue(`--${e}`).trim();
 }
-function J() {
-	let { theme: e } = K();
+function oe() {
+	let { theme: e } = J();
 	return x(() => ({
 		theme: e,
 		palette: [
@@ -423,17 +486,17 @@ function J() {
 			6,
 			7,
 			8
-		].map((e) => q(`chart-${e}`)),
-		grid: q("chart-grid"),
-		axisTick: q("chart-tick"),
-		tooltipBg: q(e === "dark" ? "surface-2" : "gray-900"),
-		tooltipText: e === "dark" ? q("text-main") : "#ffffff",
-		tooltipBorder: q("border-color")
+		].map((e) => Y(`chart-${e}`)),
+		grid: Y("chart-grid"),
+		axisTick: Y("chart-tick"),
+		tooltipBg: Y(e === "dark" ? "surface-2" : "gray-900"),
+		tooltipText: e === "dark" ? Y("text-main") : "#ffffff",
+		tooltipBorder: Y("border-color")
 	}), [e]);
 }
 //#endregion
 //#region src/utils/notifications.js
-var Y = {
+var se = {
 	icon: "/icon-192.png",
 	badge: "/favicon-32.png"
 };
@@ -446,7 +509,7 @@ async function X() {
 	}
 	return Notification.permission;
 }
-async function ie(e, t, n, r) {
+async function ce(e, t, n, r) {
 	let i = await X();
 	if (i !== "granted") return {
 		ok: !1,
@@ -456,7 +519,7 @@ async function ie(e, t, n, r) {
 		let i = new Notification(e, {
 			body: t,
 			tag: n,
-			...Y,
+			...se,
 			...r
 		});
 		return i.onclick = () => {
@@ -481,7 +544,7 @@ var Z = h(), Q = {
 	username: null,
 	role: null
 };
-function ae({ children: e, api: t, basePath: n = "/auth", adminRole: r = "Admin" }) {
+function le({ children: e, api: t, basePath: n = "/auth", adminRole: r = "Admin" }) {
 	let [i, a] = C(Q), o = g(() => t.get(`${n}/status`).then((e) => a({
 		...e.data,
 		loading: !1
@@ -525,14 +588,14 @@ function ae({ children: e, api: t, basePath: n = "/auth", adminRole: r = "Admin"
 }
 //#endregion
 //#region src/auth/useAuth.js
-function oe() {
+function ue() {
 	let e = _(Z);
 	if (!e) throw Error("useAuth must be used within AuthProvider");
 	return e;
 }
 //#endregion
 //#region src/auth/AuthShell.jsx
-function se({ title: e, subtitle: t, onSubmit: n, logo: r, children: i }) {
+function de({ title: e, subtitle: t, onSubmit: n, logo: r, children: i }) {
 	return /* @__PURE__ */ p("div", {
 		className: "auth-page app-fade",
 		children: /* @__PURE__ */ m("form", {
@@ -556,7 +619,7 @@ function se({ title: e, subtitle: t, onSubmit: n, logo: r, children: i }) {
 		})
 	});
 }
-function ce({ label: e, id: t, ...n }) {
+function fe({ label: e, id: t, ...n }) {
 	let r = y(), i = t ?? r;
 	return /* @__PURE__ */ m("div", {
 		className: "auth-field",
@@ -570,7 +633,7 @@ function ce({ label: e, id: t, ...n }) {
 		})]
 	});
 }
-function le({ label: e, id: t, ...n }) {
+function pe({ label: e, id: t, ...n }) {
 	let r = y(), i = t ?? r, [a, o] = C(!1);
 	return /* @__PURE__ */ m("div", {
 		className: "auth-field",
@@ -663,7 +726,7 @@ function $({ children: e }) {
 		}), /* @__PURE__ */ p("span", { children: e })]
 	}) : null;
 }
-function ue({ submitting: e, busyLabel: t, children: n }) {
+function me({ submitting: e, busyLabel: t, children: n }) {
 	return /* @__PURE__ */ m("button", {
 		type: "submit",
 		className: "btn primary auth-submit",
@@ -673,7 +736,7 @@ function ue({ submitting: e, busyLabel: t, children: n }) {
 }
 //#endregion
 //#region src/hooks/useAsyncResource.js
-function de(e, t) {
+function he(e, t) {
 	let [n, r] = C(0), [i, a] = C(() => ({
 		load: e,
 		attempt: n,
@@ -719,7 +782,7 @@ function de(e, t) {
 }
 //#endregion
 //#region src/ui/RequestError.jsx
-function fe({ error: e, onRetry: t }) {
+function ge({ error: e, onRetry: t }) {
 	return e ? /* @__PURE__ */ m("div", {
 		role: "alert",
 		style: {
@@ -743,8 +806,8 @@ function fe({ error: e, onRetry: t }) {
 }
 //#endregion
 //#region src/ui/ConfirmDialog.jsx
-function pe({ open: e, title: t = "Are you sure?", message: n, confirmLabel: r = "Confirm", cancelLabel: i = "Cancel", danger: a = !1, busy: o = !1, onConfirm: s, onCancel: c }) {
-	return /* @__PURE__ */ p(P, {
+function _e({ open: e, title: t = "Are you sure?", message: n, confirmLabel: r = "Confirm", cancelLabel: i = "Cancel", danger: a = !1, busy: o = !1, onConfirm: s, onCancel: c }) {
+	return /* @__PURE__ */ p(I, {
 		open: e,
 		onClose: o ? void 0 : c,
 		dismissible: !o,
@@ -769,14 +832,14 @@ function pe({ open: e, title: t = "Are you sure?", message: n, confirmLabel: r =
 }
 //#endregion
 //#region src/ui/Pagination.jsx
-var me = [
+var ve = [
 	5,
 	10,
 	20,
 	50,
 	100
 ];
-function he({ currentPage: e, totalPages: t, itemsPerPage: n, currentCount: r, totalCount: i, startIndex: a, itemLabel: o = "items", onPageChange: s, onItemsPerPageChange: c, loading: l = !1 }) {
+function ye({ currentPage: e, totalPages: t, itemsPerPage: n, currentCount: r, totalCount: i, startIndex: a, itemLabel: o = "items", onPageChange: s, onItemsPerPageChange: c, loading: l = !1 }) {
 	return i === 0 ? null : /* @__PURE__ */ m("div", {
 		className: "pagination-bar",
 		style: {
@@ -820,7 +883,7 @@ function he({ currentPage: e, totalPages: t, itemsPerPage: n, currentCount: r, t
 						background: "var(--surface-2)",
 						color: "var(--text-main)"
 					},
-					children: me.map((e) => /* @__PURE__ */ p("option", {
+					children: ve.map((e) => /* @__PURE__ */ p("option", {
 						value: e,
 						children: e
 					}, e))
@@ -911,7 +974,7 @@ function he({ currentPage: e, totalPages: t, itemsPerPage: n, currentCount: r, t
 }
 //#endregion
 //#region src/hooks/usePreference.js
-function ge(n, r, { storage: a = t, validate: o, legacyKey: s } = {}) {
+function be(n, r, { storage: a = t, validate: o, legacyKey: s } = {}) {
 	let c = typeof r == "function" ? r() : r, l = () => i(a, n, c, o, s), [u, d] = C(() => ({
 		key: n,
 		storage: a,
@@ -942,6 +1005,6 @@ function ge(n, r, { storage: a = t, validate: o, legacyKey: s } = {}) {
 	return [f.value, p];
 }
 //#endregion
-export { Z as AuthContext, $ as AuthError, ce as AuthField, le as AuthPasswordField, ae as AuthProvider, se as AuthShell, ue as AuthSubmit, A as Avatar, j as Badge, M as Button, pe as ConfirmDialog, ne as Drawer, re as EmptyState, U as FONT_SIZE_OPTIONS, P as Modal, he as Pagination, fe as RequestError, L as Select, R as Switch, z as Tabs, V as ThemeContext, G as ThemeProvider, l as apiErrorMessage, O as avatarColors, t as browserStorage, r as createApiClient, a as createSafeStorage, X as ensurePermission, q as getToken, k as initials, u as oneOf, o as preferenceKey, c as preferenceValidators, d as readStoredStringSet, i as readViewPreference, ie as showDesktopNotification, s as startGuardedRequest, de as useAsyncResource, oe as useAuth, J as useChartTheme, B as usePersistedState, ge as usePreference, K as useTheme, n as writeStoredStringSet, e as writeViewPreference };
+export { Z as AuthContext, $ as AuthError, fe as AuthField, pe as AuthPasswordField, le as AuthProvider, de as AuthShell, me as AuthSubmit, A as Avatar, j as Badge, M as Button, _e as ConfirmDialog, ie as Drawer, ae as EmptyState, G as FONT_SIZE_OPTIONS, I as Modal, ye as Pagination, ge as RequestError, z as Select, B as Switch, V as Tabs, U as ThemeContext, q as ThemeProvider, l as apiErrorMessage, O as avatarColors, t as browserStorage, r as createApiClient, a as createSafeStorage, X as ensurePermission, Y as getToken, k as initials, u as oneOf, o as preferenceKey, c as preferenceValidators, d as readStoredStringSet, i as readViewPreference, ce as showDesktopNotification, s as startGuardedRequest, he as useAsyncResource, ue as useAuth, oe as useChartTheme, H as usePersistedState, be as usePreference, J as useTheme, n as writeStoredStringSet, e as writeViewPreference };
 
 //# sourceMappingURL=common-client.js.map

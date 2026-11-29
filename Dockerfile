@@ -3,7 +3,7 @@ FROM node:24-bookworm-slim AS client
 WORKDIR /src/Client
 COPY Client/package*.json ./
 COPY Client/vendor/ vendor/
-RUN npm ci
+RUN --mount=type=cache,id=bsa-npm,target=/root/.npm npm ci --prefer-offline
 COPY Client/ ./
 RUN npm run build
 
@@ -12,9 +12,11 @@ WORKDIR /src
 COPY Directory.Build.props ./
 COPY BankStatementAnalytics/BankStatementAnalytics.csproj BankStatementAnalytics/
 COPY BankStatementAnalytics/lib/ BankStatementAnalytics/lib/
-RUN dotnet restore BankStatementAnalytics/BankStatementAnalytics.csproj
+RUN --mount=type=cache,id=bsa-nuget-http,target=/root/.local/share/NuGet/http-cache \
+    dotnet restore BankStatementAnalytics/BankStatementAnalytics.csproj
 COPY BankStatementAnalytics/ BankStatementAnalytics/
 COPY deploy/common/Source/ deploy/common/Source/
+COPY deploy/common/GoogleDriveUpload/ deploy/common/GoogleDriveUpload/
 COPY --from=client /src/BankStatementAnalytics/wwwroot/ BankStatementAnalytics/wwwroot/
 RUN dotnet publish BankStatementAnalytics/BankStatementAnalytics.csproj -c Release --no-restore \
     -p:SkipClientBuild=true -p:UseSharedCompilation=false -o /app/publish
@@ -22,9 +24,12 @@ RUN dotnet publish BankStatementAnalytics/BankStatementAnalytics.csproj -c Relea
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS runtime
 WORKDIR /app
 # Ubuntu 24.04 provides PostgreSQL 16 clients, matching the database service.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl fonts-dejavu-core postgresql-client-16 \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=bsa-noble-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    --mount=type=cache,id=bsa-noble-apt-archives,target=/var/cache/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        curl fonts-dejavu-core postgresql-client-16
 COPY --from=build /app/publish/ ./
 RUN mkdir -p Data Uploads Logs Sessions && chown -R app:app Data Uploads Logs Sessions
 ENV Urls=http://+:8080 \

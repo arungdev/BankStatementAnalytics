@@ -1,5 +1,6 @@
 import { readStoredStringSet, writeStoredStringSet } from '../utils/browserStorage.js';
-import { useEffect, useState } from "react";
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiBell, FiCalendar, FiCheck, FiRotateCcw, FiAlertCircle } from "react-icons/fi";
 import api from "../api/client";
@@ -50,6 +51,7 @@ const saveReadSet = set => writeStoredStringSet(READ_KEY, set);
  * can shift the page content beside it.
  */
 export default function NotificationBell({ onDockChange, accounts = [] }) {
+  const importHistoryEnabled = useDeploymentFeature('importHistory');
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const [width, setWidth] = useState(420);
@@ -64,13 +66,13 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
   // Two kinds of notification, tagged by `kind`: due-date reminders (recurring
   // bills plus unpaid credit-card statements, ids prefixed "cc-") and statement
   // imports that failed. Failed imports need the user to act, so they lead.
-  const load = () =>
+  const load = useCallback(() =>
     Promise.all([
       api.get("/bills/upcoming").then((res) => res.data || []).catch(() => []),
       api.get("/cards/upcoming").then((res) => res.data || []).catch(() => []),
-      getAutoImports()
+      importHistoryEnabled ? getAutoImports()
         .then((res) => (res.data || []).filter((h) => h.status === "Failed"))
-        .catch(() => []),
+        .catch(() => []) : [],
       api.get("/anomalies").then((res) => res.data || []).catch(() => []),
     ]).then(([bills, cards, fails, anoms]) => {
       const due = [...bills, ...cards]
@@ -81,11 +83,11 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       const anomalies = (anoms || []).map((a) => ({ ...a, kind: "anomaly" }));
       setItems([...failed, ...anomalies, ...due]);
-    });
+    }), [importHistoryEnabled]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const openPanel = () => {
     load(); // refresh on open

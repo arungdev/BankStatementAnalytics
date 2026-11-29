@@ -99,7 +99,7 @@ namespace BankStatementAnalytics.Services
             }
 
             if (request.BankAccountIds != null) config.BankAccountIds = request.BankAccountIds.Distinct().ToList();
-            await ValidateProfileConfigAsync(userId, config);
+            await ValidateProfileConfigAsync(userId, config, request.WatchFolderPath != null || request.WatchEnabled.HasValue);
             await SaveProfileConfigAsync(userId, config);
 
             return await GetAutoImportConfigAsync(userId, profileId);
@@ -110,7 +110,7 @@ namespace BankStatementAnalytics.Services
 
         private async Task<GPayTakeoutImportResultDto> SweepCoreAsync(long userId, GPaySyncRun run)
         {
-            if (SecurityRuntime.PublicHosting) throw new ArgumentException("Server file imports are disabled for public hosting.");
+            if (!SecurityRuntime.HostFilesEnabled) throw new ArgumentException("Server file imports are disabled for public hosting.");
             var config = await GetAutoImportConfigAsync(userId, run.ProfileId);
             if (string.IsNullOrWhiteSpace(config.WatchFolderPath) || !Directory.Exists(config.WatchFolderPath))
             {
@@ -154,7 +154,7 @@ namespace BankStatementAnalytics.Services
 
         public async Task SweepBackgroundAsync(CancellationToken stoppingToken)
         {
-            if (SecurityRuntime.PublicHosting) return;
+            if (!SecurityRuntime.HostFilesEnabled) return;
             await SweepAdditionalProfilesAsync(stoppingToken);
             using var session = Common.Framework.Data.DbHelper.GetSession();
             var users = await session.Query<AppUser>().Where(user => user.IsActive && user.Role == AppRole.Admin).Select(user => user.Id).ToListAsync(stoppingToken);
@@ -172,7 +172,7 @@ namespace BankStatementAnalytics.Services
 
         private async Task<GPayTakeoutImportResultDto> ImportFromPathCoreAsync(long userId, string filePath, string? expectedArchiveHash, GPaySyncRun run)
         {
-            if (SecurityRuntime.PublicHosting) throw new ArgumentException("Upload a file; server paths are disabled for public hosting.");
+            if (!SecurityRuntime.HostFilesEnabled) throw new ArgumentException("Upload a file; server paths are disabled for public hosting.");
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
                 return new GPayTakeoutImportResultDto

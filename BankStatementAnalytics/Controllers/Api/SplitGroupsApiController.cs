@@ -12,11 +12,13 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         private readonly GPaySplitService _splitService;
         private readonly GPayTakeoutService _takeoutService;
+        private readonly DeploymentCapabilities _capabilities;
 
-        public SplitGroupsApiController(GPaySplitService splitService, GPayTakeoutService takeoutService)
+        public SplitGroupsApiController(GPaySplitService splitService, GPayTakeoutService takeoutService, DeploymentCapabilities capabilities)
         {
             _splitService = splitService;
             _takeoutService = takeoutService;
+            _capabilities = capabilities;
         }
 
         // GET: api/split-groups — confirmed/created split groups
@@ -265,7 +267,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // ────────────────────────────────────────────────────────────────────
 
         // GET: api/split-groups/import-takeout/status — check if local takeout file is available
-        [HttpGet("import-takeout/status")]
+        [HttpGet("import-takeout/status"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public IActionResult GetLocalTakeoutStatus()
         {
             var defaultPath = ImportPaths.TakeoutFile;
@@ -296,6 +298,9 @@ namespace BankStatementAnalytics.Controllers.Api
                 return Ok(result);
             }
 
+            if (!_capabilities.Allows(DeploymentFeature.HostFiles, User))
+                return BadRequest(new { message = "Select a file to upload." });
+
             var path = !string.IsNullOrWhiteSpace(filePath) ? filePath : ImportPaths.TakeoutFile;
             if (System.IO.File.Exists(path))
             {
@@ -307,7 +312,7 @@ namespace BankStatementAnalytics.Controllers.Api
         }
 
         // POST: api/split-groups/import-takeout-path — import directly from server-side file path
-        [HttpPost("import-takeout-path")]
+        [HttpPost("import-takeout-path"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> ImportTakeoutFromPath([FromBody] ImportTakeoutPathRequest request)
         {
             var path = !string.IsNullOrWhiteSpace(request?.FilePath)
@@ -324,14 +329,15 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/split-groups/auto-import — get GPay watch folder config and current stats
         [HttpGet("auto-import")]
+        [HttpGet("gpay-profiles/preferences")]
         public async Task<IActionResult> GetAutoImportConfig(string? profileId = null)
         {
             var config = await _takeoutService.GetAutoImportConfigAsync(CurrentUserId, profileId);
-            return Ok(config);
+            return ProfileSettingsResult(config);
         }
 
         // PUT: api/split-groups/auto-import — update GPay watch folder path and enabled status
-        [HttpPut("auto-import")]
+        [HttpPut("auto-import"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> UpdateAutoImportConfig([FromBody] UpdateGPayAutoImportRequest request, string? profileId = null)
         {
             if (request == null)
@@ -347,12 +353,12 @@ namespace BankStatementAnalytics.Controllers.Api
         {
             if (request == null || request.WatchFolderPath != null || request.WatchEnabled.HasValue)
                 return BadRequest(new { message = "Use server settings to configure watch folders." });
-            try { return Ok(await _takeoutService.UpdateAutoImportConfigAsync(CurrentUserId, request, profileId)); }
+            try { return ProfileSettingsResult(await _takeoutService.UpdateAutoImportConfigAsync(CurrentUserId, request, profileId)); }
             catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
         }
 
         // POST: api/split-groups/auto-import/sweep — trigger an immediate sweep of the GPay watch folder
-        [HttpPost("auto-import/sweep")]
+        [HttpPost("auto-import/sweep"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> SweepAutoImport(string? profileId = null)
         {
             var result = await _takeoutService.SweepAsync(CurrentUserId, profileId);
@@ -367,14 +373,27 @@ namespace BankStatementAnalytics.Controllers.Api
             Ok(await _takeoutService.ProfileDetailsAsync(CurrentUserId, profileId, section, page, search, pageSize));
         [HttpPost("gpay-profiles")] public async Task<IActionResult> AddGPayProfile(CreateGPayProfileRequest request)
         {
-            try { return Ok(await _takeoutService.CreateProfileAsync(CurrentUserId, request)); }
+            if (!string.IsNullOrWhiteSpace(request.WatchFolderPath) &&
+                !_capabilities.Allows(DeploymentFeature.HostFiles, User))
+                return StatusCode(403, new { message = "Server folders require an on-premises administrator." });
+            try { return ProfileSettingsResult(await _takeoutService.CreateProfileAsync(CurrentUserId, request)); }
             catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
         }
         [HttpDelete("gpay-profiles/{profileId}")] public async Task<IActionResult> DeleteGPayProfile(string profileId)
         {
-            try { return Ok(await _takeoutService.DeleteProfileAsync(CurrentUserId, profileId)); }
+            try { return ProfileSettingsResult(await _takeoutService.DeleteProfileAsync(CurrentUserId, profileId)); }
             catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
             catch (InvalidOperationException exception) { return Conflict(new { message = exception.Message }); }
+        }
+
+        private IActionResult ProfileSettingsResult(GPayAutoImportConfigDto config)
+        {
+            if (!_capabilities.Allows(DeploymentFeature.HostFiles, User))
+            {
+                config.WatchEnabled = false;
+                config.WatchFolderPath = null;
+            }
+            return Ok(config);
         }
     }
 

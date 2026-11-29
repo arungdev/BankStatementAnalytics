@@ -11,6 +11,7 @@ using Common.Framework.Auth;
 using Common.Framework.Data;
 using Common.Framework.Logging;
 using Common.Framework.Network;
+using Common.Framework.TransactionAi;
 using Common.Framework.Updates;
 using Common.Framework.Web;
 using System;
@@ -98,6 +99,8 @@ catch (UnauthorizedAccessException ex)
     Log.Info($"Could not create global installer mutex (continuing without it): {ex.Message}");
 }
 // MVC
+var capabilities = new DeploymentCapabilities(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(capabilities);
 builder.Services.AddScoped<SecurityBoundaryFilter>();
 builder.Services.AddControllersWithViews(options => options.Filters.AddService<SecurityBoundaryFilter>());
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
@@ -120,7 +123,8 @@ builder.Services.AddSingleton<StatementPasswordProtector>();
 // Watch-folder auto-import sweeps. Registered as a singleton first so controllers
 // can resolve the same instance and call TriggerSweep ("Import now").
 builder.Services.AddSingleton<WatchFolderImportService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<WatchFolderImportService>());
+if (capabilities.IsEnabled(DeploymentFeature.HostFiles))
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<WatchFolderImportService>());
 builder.Services.AddScoped<TransactionRepositoryFactory>();
 builder.Services.AddScoped<CounterPartyService>();
 builder.Services.AddScoped<RecurringBillService>();
@@ -164,7 +168,8 @@ var updateOptions = new UpdateOptions
 };
 builder.Services.AddSingleton(updateOptions);
 builder.Services.AddSingleton<UpdateService>();
-builder.Services.AddHostedService<UpdateBackgroundService>();
+if (capabilities.IsEnabled(DeploymentFeature.SoftwareUpdates))
+    builder.Services.AddHostedService<UpdateBackgroundService>();
 // ── Auto-register all parsers from registry ──────────────────────────────
 foreach (var config in BankParserRegistry.Parsers)
 {
@@ -209,12 +214,29 @@ var keysDirectory = builder.Configuration["DataProtection:KeysDirectory"] ?? Pat
 builder.Services.AddCookieSessionAuth(builder.Environment, keysDirectory, cookieName: "BankStatementAnalytics.Auth");
 builder.Services.AddSecureSessions(builder.Configuration["Security:SessionsDirectory"] ?? Path.Combine(Common.Framework.AppPaths.ResolveWritableAppDataDirectory(), "Sessions"));
 builder.Services.AddGoogleSignIn(builder.Configuration);
+AppDriveImportService.Register(builder.Services, builder.Configuration);
+builder.Services.AddSingleton(sp => new TransactionAiSettings(
+    Path.Combine(Common.Framework.AppPaths.ResolveWritableAppDataDirectory(), "Data", "TransactionAi"),
+    sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+    "BankStatementAnalytics.TransactionAi.v1"));
+builder.Services.AddGeminiTransactionCategorization();
+builder.Services.AddSingleton(sp => new AssistantHistory(
+    Path.Combine(Common.Framework.AppPaths.ResolveWritableAppDataDirectory(), "Data", "AssistantHistory"),
+    sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>()));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("transaction-ai", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = BankStatementAnalytics.Controllers.Api.TransactionAiApiController.RequestsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         !context.Request.Path.StartsWithSegments("/api") ? RateLimitPartition.GetNoLimiter("static") :
         RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -245,7 +267,7 @@ app.UseSecurityHeaders();
 // remote requests from LAN devices are blocked with 403 Forbidden.
 // Public hosting uses cookie authentication, authorization and the reverse proxy.
 // Preserve the desktop application's loopback/LAN gate by default.
-if (!app.Configuration.GetValue<bool>("Deployment:PublicHosting"))
+if (capabilities.IsEnabled(DeploymentFeature.NetworkAccess))
     app.UseNetworkAccess();
 
 // ── Defensive cookie policy override ──────────────────────────────────────
@@ -288,9 +310,8 @@ else
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+app.UseRateLimiter();
 app.Use(async (context,next) => {
     if (!BankStatementAnalytics.Tenancy.AppTenantRuntime.Enabled || context.User.Identity?.IsAuthenticated != true) { await next(); return; }
     try {

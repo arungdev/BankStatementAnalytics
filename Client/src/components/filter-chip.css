@@ -238,6 +238,7 @@
 }
 
 .page-header-row2 {
+  margin-right: var(--assistant-dock-width, 0px);
   display: flex;
   align-items: center;
   padding: 0 24px;

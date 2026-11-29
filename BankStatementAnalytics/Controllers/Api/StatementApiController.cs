@@ -31,7 +31,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/statements/accounts
         [HttpGet("accounts")]
-        public async Task<IActionResult> GetAccounts()
+        public async Task<IActionResult> GetAccounts([FromServices] DeploymentCapabilities capabilities)
         {
             var accounts = await BankStatementAnalytics.Tenancy.AppDatabase.QueryAsync<Account>(a => a.OwnerUserId == CurrentUserId);
 
@@ -55,6 +55,7 @@ namespace BankStatementAnalytics.Controllers.Api
                     .GroupBy(s => s.AccountId)
                     .ToDictionary(g => g.Key, g => g.First());
 
+            var canManageHostFiles = capabilities.Allows(DeploymentFeature.HostFiles, User);
             var latestTransactions = AccountSummaryQueries.Latest(session, accounts.Select(a => a.Id).ToList());
             var cardBalances = AccountSummaryQueries.CardBalances(session, cardAccountIds, latestSummaryByAccount);
             var result = new List<object>();
@@ -76,8 +77,8 @@ namespace BankStatementAnalytics.Controllers.Api
                     a.CreditLimit,
                     a.StatementDay,
                     a.SharedLimitAccountId,
-                    a.WatchFolderPath,
-                    WatchEnabled = a.WatchEnabled != false,
+                    WatchFolderPath = canManageHostFiles ? a.WatchFolderPath : null,
+                    WatchEnabled = canManageHostFiles && a.WatchEnabled != false,
                     HasStatementPassword = !string.IsNullOrEmpty(a.StatementPassword),
                     Balance = balance,
                     BalanceLabel = a.BankName == Bank.HDFCCreditCard ? "Outstanding" : "Balance",
@@ -318,7 +319,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/statements/uploads
         [HttpGet("uploads")]
-        public IActionResult GetUploads([FromQuery] int? accountId)
+        public IActionResult GetUploads([FromQuery] int? accountId, [FromServices] DeploymentCapabilities capabilities)
         {
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
 
@@ -353,6 +354,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 .Select(g => new { UploadId = g.Key, Count = g.Count() })
                 .ToList();
 
+            var retainOriginals = capabilities.IsEnabled(DeploymentFeature.OriginalUploads);
             var result = uploads.OrderByDescending(u => u.UploadedAt).Select(u =>
             {
                 // Legacy uploads (created before total/new tracking) have 0 stored - fall back
@@ -363,9 +365,9 @@ namespace BankStatementAnalytics.Controllers.Api
                 {
                     u.Id,
                     u.FileName,
-                    u.StoredName,
+                    StoredName = retainOriginals ? u.StoredName : "",
                     u.AccountId,
-                    u.Path,
+                    Path = retainOriginals ? u.Path : "",
                     u.UploadedAt,
                     u.TransactionId,
                     u.AutoImported,
@@ -384,7 +386,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // instead of waiting out the interval ("Import now" in Settings). Responds
         // after the sweep finishes so the client can refetch and see the results,
         // capped so an unreachable folder can't hang the request indefinitely.
-        [HttpPost("auto-imports/sweep")]
+        [HttpPost("auto-imports/sweep"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> TriggerSweep([FromServices] WatchFolderImportService watcher)
         {
             try
@@ -400,7 +402,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // failed auto-import after supplying the PDF password ("Try again" in the
         // history). Re-imports that specific file directly and, on success, marks
         // its history row as Success so the attempt stays in auto-import history.
-        [HttpPost("auto-imports/{historyId:guid}/retry")]
+        [HttpPost("auto-imports/{historyId:guid}/retry"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> RetryAutoImport(Guid historyId,
             [FromBody] RetryAutoImportRequest request)
         {
@@ -466,7 +468,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/statements/auto-imports — watch-folder import attempts, including
         // failures (which leave no Upload row behind).
-        [HttpGet("auto-imports")]
+        [HttpGet("auto-imports"), RequiresDeploymentFeature(DeploymentFeature.ImportHistory)]
         public IActionResult GetAutoImports([FromQuery] int? accountId)
         {
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();

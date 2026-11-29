@@ -2,6 +2,7 @@ import usePagePreference from '../hooks/usePagePreference';
 import { preferenceValidators, oneOf } from '../utils/viewPreferences';
 import { canEditWorkspace } from '../utils/workspacePermissions';
 import useAsyncResource from '../hooks/useAsyncResource';
+import { useOutletContext } from 'react-router-dom';
 import RequestError from '../components/RequestError';
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import {
@@ -59,6 +60,7 @@ function Field({ label, children }) {
 }
 
 export default function Merchants() {
+  const { registerAssistantSelection } = useOutletContext() ?? {};
   const { role } = useAuth();
   const canEdit = canEditWorkspace(role);
   const { theme } = useTheme();
@@ -169,6 +171,10 @@ export default function Merchants() {
     return { data: list.data || [], catSuggestions: suggestions.data || [] };
   }, [accountQuery, canEdit]);
   const { data: resource, loading, error: loadError, retry, updateData } = useAsyncResource(loadMerchants, { data: [], catSuggestions: [] });
+  useEffect(() => {
+    if (!canEdit || !registerAssistantSelection || selectedIds.length === 0) return;
+    return registerAssistantSelection({ selection: selectedIds, kind: 'merchant', onApplied: retry });
+  }, [canEdit, registerAssistantSelection, retry, selectedIds]);
   const { data, catSuggestions } = resource;
   const setData = update => updateData(previous => ({ ...previous, data: typeof update === 'function' ? update(previous.data) : update }));
   const fetchMerchants = async () => { const next = await loadMerchants(); updateData(next); };

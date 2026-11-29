@@ -29,6 +29,32 @@ jobs:
           age-keygen -o .build/backup-test-identity.txt
           age-keygen -y .build/backup-test-identity.txt > secrets/backup-recipients.txt
       - run: docker compose build
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: Tests/UI
+      - run: npx playwright install --with-deps chromium
+        working-directory: Tests/UI
+      - name: Start disposable HTTP validation stack
+        env:
+          BSA_SECURITY_IMAGE: bankstatementanalytics:local
+        run: docker compose -p bsa-ci-http -f Tests/SecurityAudit/compose.yml up -d --wait --wait-timeout 180
+      - run: pwsh -NoProfile -File Tests/SecurityAudit/cloud-http.ps1 -DisposableTest
+      - name: Browser journey against real PostgreSQL
+        working-directory: Tests/UI
+        env:
+          BSA_DISPOSABLE_E2E: '1'
+          BSA_BACKEND_ONLY: '1'
+          BSA_REPORT_SUFFIX: '-backend'
+        run: npm test -- --project=disposable-backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-browser-validation
+          path: |
+            .build/ui-report-backend
+            .build/ui-results-backend
       - run: BSA_DISPOSABLE_TEST=yes BACKUP_IDENTITY_FILE="$(pwd)/.build/backup-test-identity.txt" bash deploy/smoke-test.sh
       - name: Verify HTTPS proxy and Google-only cloud policy
         env:
@@ -44,6 +70,8 @@ jobs:
           curl -fk https://localhost/api/auth/options | grep -q '"googleOnly":true'
       - if: failure()
         run: docker compose --profile https logs --tail=150
+      - if: always()
+        run: docker compose -p bsa-ci-http -f Tests/SecurityAudit/compose.yml down -v
       - if: always()
         run: docker compose --profile https down -v
   frontend:
@@ -61,9 +89,55 @@ jobs:
       - run: npm ci
       - run: node ../scripts/verify-vendor.mjs
       - run: npm run lint -- --max-warnings 0
+      - run: npm run typecheck
       - run: npm test
       - run: node ../Tests/SharedBills/report-range.mjs
+      - run: npm audit --audit-level=high
       - run: npm run build
+      - run: node ../Tests/UI/check-bundle.mjs
+      - run: npm ci && npm test
+        working-directory: Tests/FrameworkReuse/consumer-a
+      - run: npm ci && npm test
+        working-directory: Tests/FrameworkReuse/consumer-b
+      - run: npm ci
+        working-directory: Tests/UI
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: Tests/UI
+      - run: npm test
+        working-directory: Tests/UI
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-validation
+          path: |
+            .build/ui-report
+            .build/ui-results
+            .build/validation-evidence
+          retention-days: 14
+  windows-visual:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
+        working-directory: Client
+      - run: npm ci
+        working-directory: Tests/UI
+      - run: npx playwright install chromium
+        working-directory: Tests/UI
+      - run: npx playwright test --project="chromium-*" --grep="login layout|dialog is named"
+        working-directory: Tests/UI
+        env:
+          BSA_REPORT_SUFFIX: '-visual'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-visual-regression
+          path: |
+            .build/ui-report-visual
+            .build/ui-results-visual
   backend:
     # SQLite's vendored native runtime and the portable Windows build run here.
     runs-on: windows-latest
@@ -72,6 +146,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - run: dotnet restore BankStatementAnalytics -p:ValidationBuild=true -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
       - run: powershell -NoProfile -File Tests/DeploymentReuse/ssh-auth.ps1
       - run: powershell -NoProfile -File Tests/DeploymentReuse/backup-key.ps1
       - run: powershell -NoProfile -File Tests/DeploymentReuse/release-version.ps1
@@ -81,6 +156,30 @@ jobs:
       - run: dotnet run --project Tests/SharedBills -p:ValidationBuild=true
       - run: dotnet run --project Tests/ImportReliability -p:ValidationBuild=true
       - run: dotnet run --project Tests/SecurityAudit -p:ValidationBuild=true
+      - run: dotnet run --project Tests/SbiStatements -p:ValidationBuild=true
+      - run: dotnet run --project Tests/UpdateInstallation -p:ValidationBuild=true
+  schema-tenancy:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tenant_test_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tenant_test_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BSA_DISPOSABLE_TEST: 'yes'
+      TENANCY_TEST_CONNECTION: Host=localhost;Port=5432;Database=tenant_test_ci;Username=postgres;Password=synthetic-ci-only
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project Tests/SchemaTenancy -p:ValidationBuild=true
   postgres:
     runs-on: ubuntu-latest
     services:

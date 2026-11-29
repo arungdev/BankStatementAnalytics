@@ -2,6 +2,7 @@ import usePagePreference from '../hooks/usePagePreference';
 import { preferenceValidators, oneOf } from '../utils/viewPreferences';
 import { canEditWorkspace } from '../utils/workspacePermissions';
 import useAsyncResource from '../hooks/useAsyncResource';
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useOutletContext, useSearchParams, useNavigate } from "react-router-dom";
 import api from "../api/client";
@@ -52,6 +53,8 @@ const T = {
 export default function Transactions() {
   const { role } = useAuth();
   const canEdit = canEditWorkspace(role);
+  const importHistoryEnabled = useDeploymentFeature('importHistory');
+  const canRetryImport = useDeploymentFeature('hostFiles');
   const { selectedAccountId } = useAccount();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -59,6 +62,7 @@ export default function Transactions() {
   // ── Date filter now lives in Layout, shared with the header row ───────
   const {
     accounts = [],
+    registerAssistantSelection,
     transactionsRange: dateRange = { start: null, end: null, preset: 'ALL' },
   } = useOutletContext() ?? {};
 
@@ -189,6 +193,16 @@ export default function Transactions() {
 
   // Upload modal + a bump to force the transaction list to re-fetch after an upload
   const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    if (!canEdit || !registerAssistantSelection || selectedIds.size === 0) return;
+    return registerAssistantSelection({
+      selection: [...selectedIds],
+      onApplied: () => {
+        setSelectedTx(null);
+        setRefreshKey(key => key + 1);
+      },
+    });
+  }, [canEdit, registerAssistantSelection, selectedIds]);
 
   // Upload-history RHS drawer
   const [showUploadHistory, setShowUploadHistory] = useState(false);
@@ -252,12 +266,12 @@ export default function Transactions() {
   const loadUploadHistory = useCallback(async signal => {
     if (!uploadHistoryOpen || effectiveAccountId == null) return { uploads: [], importFails: [] };
     const [success, failures] = await Promise.all([
-      api.get('/statements/uploads', { signal }), api.get('/statements/auto-imports', { signal })]);
+      api.get('/statements/uploads', { signal }), importHistoryEnabled ? api.get('/statements/auto-imports', { signal }) : null]);
     return {
       uploads: (success.data || []).filter(u => isAllAccounts || String(u.accountId) === String(effectiveAccountId)),
-      importFails: (failures.data || []).filter(h => h.status === 'Failed' && (isAllAccounts || String(h.accountId) === String(effectiveAccountId))),
+      importFails: (failures?.data || []).filter(h => h.status === 'Failed' && (isAllAccounts || String(h.accountId) === String(effectiveAccountId))),
     };
-  }, [uploadHistoryOpen, effectiveAccountId, isAllAccounts]);
+  }, [uploadHistoryOpen, effectiveAccountId, isAllAccounts, importHistoryEnabled]);
   const { data: uploadHistory, loading: loadingUploads, error: historyError, retry: retryHistory, updateData: updateHistory } = useAsyncResource(loadUploadHistory, { uploads: [], importFails: [] });
   const { uploads, importFails } = uploadHistory;
   const setUploads = update => updateHistory(previous => ({ ...previous, uploads: typeof update === 'function' ? update(previous.uploads) : update }));
@@ -1650,16 +1664,16 @@ export default function Transactions() {
             <div style={{ marginBottom: '14px' }}>
               <Tabs
                 variant="underline"
-                active={uploadTab}
+                active={importHistoryEnabled ? uploadTab : 'success'}
                 onChange={setUploadTab}
                 tabs={[
                   { key: 'success', label: 'Imported', count: uploads.length },
-                  { key: 'failed', label: 'Failed', count: importFails.length },
+                  ...(importHistoryEnabled ? [{ key: 'failed', label: 'Failed', count: importFails.length }] : []),
                 ]}
               />
             </div>
 
-            {uploadTab === 'success' ? (
+            {(!importHistoryEnabled || uploadTab === 'success') ? (
               uploads.length === 0 ? (
                 <EmptyState message={isAllAccounts
                   ? "No statements have been imported yet."
@@ -1729,7 +1743,7 @@ export default function Transactions() {
                           {fail.error && (
                             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{fail.error}</div>
                           )}
-                          {canEdit && (
+                          {canEdit && canRetryImport && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                               <input
                                 type="password"

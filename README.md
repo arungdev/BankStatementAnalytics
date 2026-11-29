@@ -57,6 +57,8 @@ Optional PostgreSQL schema isolation is available for separate user workspaces. 
 
 ## Quick start
 
+On Windows, open `Setup.bat` in the source folder for Local Docker, Windows builds, release tools, and cloud setup or updates. The menu reads `project-launcher.json`. Other projects can reuse `deploy/common/project-launcher.ps1` with their own config placed beside their launch scripts.
+
 Backend (from `BankStatementAnalytics/`):
 
 ```
@@ -106,6 +108,32 @@ On the frontend, the axios client uses a relative `baseURL` of `/api`, so no
 config is needed for normal dev or production; copy `Client/.env.example` to
 `Client/.env` only to point the SPA at a non-default API origin.
 
+### AI transaction categorization
+
+AI suggestions are available on cloud and on-premises deployments. The application server needs outbound HTTPS access to `generativelanguage.googleapis.com` and persistent application data and Data Protection keys. No shared Gemini API key is required.
+
+1. Create an API key in your own [Google AI Studio project](https://aistudio.google.com/apikey).
+2. Open **Settings → AI Assistant**. Enter the key and select **Test and save**. The connection test uses a synthetic example.
+3. In **Transactions**, select up to 25 rows, open **Ask AI**, and choose **Categorize selected** in the drawer. Review the proposed categories and apply the ones you want.
+
+Requests use your project's quota and billing. Gemini receives merchant display names, debit or credit direction, and category labels. You can rotate or disconnect the encrypted key in Settings. AI suggestions run on request. Existing import rules still run locally during import.
+
+The `Common.Framework.TransactionAi` module provides the `ITransactionCategorizationProvider` contract, Gemini adapter, and encrypted connection store. Register another implementation of the interface in `Program.cs` to add a provider to the same settings and transaction review flow.
+
+### AI assistant
+
+Open **Ask AI** from any signed-in workspace page for prompts relevant to that page. On Transactions, select rows to start a category review. **Attach data** lets you share six months of cash flow or this month's top category or merchant debit totals for the selected account or all owned accounts. Summaries exclude transfers. Spending breakdowns use gross debits before split allocations.
+
+Past chats are encrypted in the server's application data directory. Each workspace user can save 30 chats with up to 30 exchanges per chat. Keep the application data directory and Data Protection keys together across deployments. Chat sends the current message and up to 12 recent messages to the configured provider.
+
+Each financial attachment applies to one message. The assistant removes common identifiers where detected, and merchant spending uses numbered labels with merchant names shown only in the app's chart. Category review asks before sharing merchant names and category labels with Gemini. Avoid entering passwords or verification codes in chat.
+
+Choose **Preview data** to inspect a financial attachment before sharing. The preview is calculated by the app. **Send with data** requires a matching preview and asks you to preview again if the underlying figures change. In replies, expand **Data shared with AI** to view the attached JSON.
+
+Transfers and Investments can attach totals for the selected account or all owned accounts. The Investments summary uses the same detected deposits as the Investments page. Bill Splits, Budgets, Goals, and Bills can attach workspace-wide totals. These summaries share figures without record names, notes, participant details, or account identifiers. Expand **What is shared with AI?** in the composer or category review card to see the fields before sending.
+
+The app allows up to 10 AI requests per minute per user. Use **Gemini limits** in the drawer or AI settings to see your project's active limits in Google AI Studio.
+
 ## Installing updates on Windows
 
 For a Windows service installation, use **Settings → Updates → Download setup (.exe)**.
@@ -154,6 +182,7 @@ for changes, upgrade requirements, and remaining publication checks.
 > Updating the vendored artifacts (author only):
 > - **Backend** — rebuild `Common.Framework` and copy its
 >   `bin/Release/net8.0/Common.Framework.dll` into `BankStatementAnalytics/lib/`.
+>   Build the Transaction AI module from its own project and copy `Common.Framework.TransactionAi.dll` into the same directory.
 > - **Frontend** — run `npm run release` in `Common.Client`; it rebuilds the bundle
 >   and refreshes `Client/vendor/common-client/`. Commit that folder.
 

@@ -2,7 +2,7 @@ import { FiAlertCircle, FiCheckCircle, FiRefreshCw, FiZap, FiX, FiDownloadCloud,
 import { Badge } from "@common/client";
 import { formatDate } from "../../utils/format";
 
-export default function UpdateSettings({ SettingCard, applyingUpdate, manualInstallation = true, checkingUpdate, formatBytes, handleApplyUpdate, handleCancelDownload, handleCheckUpdate, handleDownloadUpdate, handleSaveFileDirectly, updateError, updateMessage, updateStatus }) {
+export default function UpdateSettings({ SettingCard, canCheckUpdates, desktopInstallerEnabled, applyingUpdate, manualInstallation = true, checkingUpdate, formatBytes, handleApplyUpdate, handleCancelDownload, handleCheckUpdate, handleDownloadUpdate, handleSaveFileDirectly, updateError, updateMessage, updateStatus }) {
     const info = updateStatus?.updateInfo;
     const currentVer = info?.currentVersion || 'unknown';
     const latestVer = info?.latestVersion || currentVer;
@@ -31,7 +31,7 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
           </p>
         )}
 
-        {manualInstallation && isAvailable && (
+        {desktopInstallerEnabled && manualInstallation && isAvailable && (
           <div className="card" style={{ padding: '20px' }}>
             <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>Install on the server computer</h3>
             <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
@@ -42,7 +42,7 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
           </div>
         )}
 
-        {isInstalling && !manualInstallation && (
+        {desktopInstallerEnabled && isInstalling && !manualInstallation && (
           <div className="card" style={{ padding: '20px', textAlign: 'center', borderColor: 'var(--primary)' }}>
             <FiRefreshCw size={28} className="spin" color="var(--primary)" style={{ margin: '0 auto 12px' }} />
             <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>Upgrading Bank Statement Analytics...</h3>
@@ -66,9 +66,9 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
           description={
             isAvailable
               ? `A newer version (v${latestVer}) was released on ${info?.publishedAt ? formatDate(info.publishedAt) : 'GitHub'}. Upgrade to get the latest features and bug fixes.`
-              : (!info ? 'Check for updates to retrieve the running version and latest release.' : `You are running the latest version of Bank Statement Analytics. The app checks for new releases daily.`)
+              : (!info ? 'Release information appears after the server checks the release feed.' : `You are running the latest version of Bank Statement Analytics. The app checks for new releases daily.`)
           }
-          control={
+          control={canCheckUpdates && (
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
                 className="btn small"
@@ -80,7 +80,7 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
                 {checkingUpdate ? 'Checking…' : 'Check for updates'}
               </button>
             </div>
-          }
+          )}
         >
           {updateStatus?.lastCheckedAt && (
             <p className="setting-note">
@@ -100,14 +100,14 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <h3 className="setting-card-title">Release v{latestVer}</h3>
                   {info?.releaseName && <Badge variant="purple">{info.releaseName}</Badge>}
-                  {isReady && <Badge variant="green">Downloaded & ready</Badge>}
+                  {desktopInstallerEnabled && isReady && <Badge variant="green">Downloaded & ready</Badge>}
                 </div>
-                <p className="setting-card-desc">
+                {desktopInstallerEnabled && <p className="setting-card-desc">
                   {info?.fileName ? `${info.fileName} (${formatBytes(info.fileSize || 0)})` : 'Windows Installer'}
-                </p>
+                </p>}
               </div>
               <div className="setting-card-control" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {manualInstallation ? (
+                {desktopInstallerEnabled && (manualInstallation ? (
                   <button className="btn primary small" onClick={handleSaveFileDirectly} disabled={applyingUpdate || !info?.downloadUrl}>
                     <FiDownload size={14} /> {applyingUpdate ? 'Downloading setup…' : 'Download setup (.exe)'}
                   </button>
@@ -134,9 +134,9 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
                   >
                     <FiDownloadCloud size={14} /> Download update
                   </button>
-                )}
+                ))}
 
-                {!manualInstallation && <button
+                {desktopInstallerEnabled && !manualInstallation && <button
                   className="btn small"
                   onClick={handleSaveFileDirectly}
                   disabled={applyingUpdate}
@@ -160,7 +160,7 @@ export default function UpdateSettings({ SettingCard, applyingUpdate, manualInst
             </div>
 
             {/* Download progress bar */}
-            {isDownloading && (
+            {desktopInstallerEnabled && isDownloading && (
               <div style={{ marginTop: '14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>
                   <span>Downloading installer…</span>

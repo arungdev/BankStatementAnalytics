@@ -1,6 +1,6 @@
 export function buildTransactionParams({ page = 1, pageSize = 10, accountIds, startDate, endDate,
   uploadId, uncategorizedOnly, search, sortBy = 'date', sortDir = 'desc', minAmount, maxAmount, category }) {
-  const params = new URLSearchParams({ page, pageSize });
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (accountIds) params.set('accountIds', accountIds);
   if (uploadId) params.set('uploadId', uploadId);
   else {

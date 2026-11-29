@@ -117,6 +117,24 @@ namespace BankStatementAnalytics.Controllers.Api
             if (transaction == null)
                 return NotFound();
 
+            if (request.OnlyIfUncategorized)
+            {
+                if (!string.IsNullOrWhiteSpace(transaction.CategoryOverride)
+                    || !string.IsNullOrWhiteSpace(transaction.SubCategoryOverride)
+                    || !string.IsNullOrWhiteSpace(transaction.CounterParty?.Category)
+                    || !string.IsNullOrWhiteSpace(transaction.CounterParty?.SubCategory)
+                    || transaction.TransferGroupId != null || transaction.Mode == "TRANSFER"
+                    || await session.Query<TransactionSplit>().AnyAsync(s => s.ParentAccountId == request.AccountId
+                        && s.ParentBankType == request.BankType && s.ParentBankReference == request.BankReference))
+                    return Conflict(new { message = "This transaction changed. Refresh before applying a suggestion." });
+
+                var category = await session.Query<Category>()
+                    .FirstOrDefaultAsync(c => c.OwnerUserId == CurrentUserId && c.Name == request.Category);
+                if (category == null || (!string.IsNullOrEmpty(request.SubCategory)
+                    && !category.SubCategories.Any(s => s.Name == request.SubCategory)))
+                    return Conflict(new { message = "This category changed. Request a new suggestion." });
+            }
+
             transaction.CategoryOverride = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category;
             transaction.SubCategoryOverride = string.IsNullOrWhiteSpace(request.SubCategory) ? null : request.SubCategory;
 
@@ -407,5 +425,6 @@ namespace BankStatementAnalytics.Controllers.Api
         public string BankType { get; set; } = string.Empty;
         public string? Category { get; set; }
         public string? SubCategory { get; set; }
+        public bool OnlyIfUncategorized { get; set; }
     }
 }

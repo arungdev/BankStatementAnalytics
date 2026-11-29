@@ -1,7 +1,7 @@
 import api from "./client";
 
 // Whether backup is available on this deployment, plus the sizes shown before downloading.
-export const getBackupStatus = () => api.get("/backup/status");
+export const getBackupStatus = (signal) => api.get("/backup/status", { signal });
 
 // The zip is fetched as a blob (so the session cookie applies) and handed to the browser as a
 // normal file download, the same way the report PDF is. Returns the filename that was saved.

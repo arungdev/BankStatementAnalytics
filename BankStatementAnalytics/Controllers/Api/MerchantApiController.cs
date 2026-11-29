@@ -290,6 +290,16 @@ namespace BankStatementAnalytics.Controllers.Api
             foreach (var merchant in merchants)
             {
                 var item = byId[merchant.Id];
+                if (request.OnlyIfUncategorized)
+                {
+                    if (!string.IsNullOrWhiteSpace(merchant.Category) || !string.IsNullOrWhiteSpace(merchant.SubCategory))
+                        return Conflict(new { message = "A merchant already has a category. Refresh the suggestions." });
+                    var category = await session.Query<Category>()
+                        .FirstOrDefaultAsync(c => c.OwnerUserId == CurrentUserId && c.Name == item.Category);
+                    if (category == null || (!string.IsNullOrWhiteSpace(item.SubCategory)
+                        && !category.SubCategories.Any(s => s.Name == item.SubCategory)))
+                        return Conflict(new { message = "A category changed. Refresh the suggestions." });
+                }
                 merchant.Category = item.Category;
                 merchant.SubCategory = NullIfBlank(item.SubCategory);
                 merchant.UpdatedOn = DateTime.Now;
@@ -511,6 +521,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
     public class ApplyCategorySuggestionsRequest
     {
+        public bool OnlyIfUncategorized { get; set; }
         public List<Item> Items { get; set; } = new List<Item>();
 
         public class Item

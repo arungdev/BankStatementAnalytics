@@ -1,7 +1,7 @@
 import { browserStorage } from '../utils/browserStorage.js';
 import { useState } from 'react';
-import { Modal, useAuth } from '@common/client';
-import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
+import { Modal } from '@common/client';
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import api from '../api/client';
 import { updateGPayProfilePreferences } from '../api/splits';
 import { apiErrorMessage } from '../utils/apiError';
@@ -11,9 +11,7 @@ import { gpayPreferenceKey } from '../utils/gpayPreferences';
 import './GPayProfileSettings.css';
 
 export default function GPayProfileSettings({ config, accounts, canEdit, busy, onConfig, insights, children }) {
-  const { isAdmin } = useAuth();
-  const authenticationOptions = useAuthenticationOptions();
-  const canManageFolders = isAdmin && !authenticationOptions.loading && !authenticationOptions.unavailable && !authenticationOptions.publicHosting;
+  const canManageFolders = useDeploymentFeature('hostFiles');
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -21,7 +19,7 @@ export default function GPayProfileSettings({ config, accounts, canEdit, busy, o
   const [draft, setDraft] = useState({ name: '', userName: '', watchFolderPath: '', bankAccountIds: [] });
   const load = async profileId => {
     setSaving(true); setError('');
-    try { onConfig((await api.get('/split-groups/auto-import', { params: { profileId } })).data); }
+    try { onConfig((await api.get('/split-groups/gpay-profiles/preferences', { params: { profileId } })).data); }
     catch (e) { setError(apiErrorMessage(e, 'Unable to load the GPay profile.')); }
     finally { setSaving(false); }
   };
@@ -60,7 +58,7 @@ export default function GPayProfileSettings({ config, accounts, canEdit, busy, o
         <h4 id="gpay-profile-heading">{maskName(config?.profileName || 'Primary GPay')}</h4>
         {canEdit && config?.profileId && <button type="button" className="btn small danger" disabled={busy || saving} onClick={() => setDeleting(true)}>Delete profile</button>}
       </div>
-      <p className="account-panel-hint">Account links, auto-import and preferences below apply to this profile.</p>
+      <p className="account-panel-hint">Account links{canManageFolders ? ', auto-import' : ''} and preferences apply to this profile.</p>
       <div inert={saving || undefined}>{insights}</div>
       <fieldset className="gpay-profile-controls" disabled={!config || busy || saving}>
         <legend className="gpay-profile-controls-legend">Settings for {maskName(config?.profileName || 'Primary GPay')}</legend>

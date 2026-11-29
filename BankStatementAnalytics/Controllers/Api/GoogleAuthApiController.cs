@@ -11,17 +11,20 @@ namespace BankStatementAnalytics.Controllers.Api;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class GoogleAuthApiController(IConfiguration config, IWebHostEnvironment environment, GoogleIdentityService identities) : ControllerBase
+public sealed class GoogleAuthApiController(IConfiguration config, IWebHostEnvironment environment, GoogleIdentityService identities, DeploymentCapabilities capabilities) : ControllerBase
 {
-    [HttpGet("options"), AllowAnonymous]
+    [HttpGet("options"), AllowAnonymous, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Options() => Ok(new
     {
         google = GoogleAuthentication.IsConfigured(config),
-          publicHosting = SecurityRuntime.PublicHosting,
+        googleDriveUpload = capabilities.IsEnabled(DeploymentFeature.GoogleDriveUpload, Request.IsHttps),
+        publicHosting = SecurityRuntime.PublicHosting,
         cloudGoogleOnly = GoogleCloudMode.Enabled(config),
         googleOnly = GoogleCloudMode.PublicOnly(HttpContext, config),
         allowRegistration = config.GetValue("Security:AllowRegistration", !SecurityRuntime.PublicHosting),
-        retainOriginalUploads = !SecurityRuntime.PublicHosting
+        retainOriginalUploads = capabilities.IsEnabled(DeploymentFeature.OriginalUploads),
+        features = capabilities.Availability(Request.IsHttps),
+        administratorFeatures = DeploymentCapabilities.AdministratorFeatures()
     });
 
     [HttpGet("google/start"), AllowAnonymous, EnableRateLimiting("auth")]
@@ -36,8 +39,7 @@ public sealed class GoogleAuthApiController(IConfiguration config, IWebHostEnvir
     [HttpPost("google/link"), Authorize, EnableRateLimiting("auth")]
     public IActionResult Link()
     {
-        if (GoogleCloudMode.Enabled(config)) return NotFound();
-        if (!GoogleAuthentication.IsConfigured(config)) return NotFound();
+        if (!capabilities.Allows(DeploymentFeature.GoogleLink, User)) return NotFound();
         if (!Request.IsHttps && !environment.IsDevelopment()) return BadRequest("Use HTTPS to link Google.");
         if (!long.TryParse(User.FindFirstValue("bsa.security.started"), out var started) || DateTimeOffset.UtcNow.ToUnixTimeSeconds() - started > 600)
             return StatusCode(403, new { message = "Sign in again before linking a Google account." });

@@ -66,14 +66,14 @@ export default function NetworkSettings() {
               Allow access to this application from other devices (phones, tablets, PCs) on the same Wi-Fi or LAN.
             </p>
           </div>
-          <div className="setting-card-control">
+          {isAdmin && <div className="setting-card-control">
             <Switch
               checked={networkInfo.enabled}
               onChange={handleToggle}
-              disabled={!isAdmin || loading || saving}
+              disabled={loading || saving}
               aria-label="Toggle local network access"
             />
-          </div>
+          </div>}
         </div>
 
         <div className="setting-card-body">

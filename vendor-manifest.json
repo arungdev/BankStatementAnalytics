@@ -8,7 +8,12 @@
     "CommonClient": {
       "buildCommand": "npm run release",
       "sourceRevision": "93978f98cc752840636d5ddeff49a69e081c94eb",
-      "sourceState": "Committed Common.Client source, including reusable utilities, hooks, shared UI and accessibility fixes."
+      "sourceState": "Base revision plus docs/validation/common-client-fixes.patch: dialog focus/semantics, drawer keyboard controls, and published core declarations."
+    },
+    "CommonFrameworkTransactionAi": {
+      "buildCommand": "dotnet build Common.Framework/TransactionAi/Common.Framework.TransactionAi.csproj -c Release",
+      "sourceRevision": "3d68890a77d5e36a88db6414c4efd7bc89e27cf7",
+      "sourceState": "Base revision plus the TransactionAi module in the Common.Framework checkout."
     }
   },
   "artifacts": [
@@ -17,8 +22,12 @@
       "path": "BankStatementAnalytics/lib/Common.Framework.dll"
     },
     {
+      "sha256": "c239bc214dc6195c75daa07d229d59c1a49c99481d36a48f98c30bb3cdf4e46d",
+      "path": "BankStatementAnalytics/lib/Common.Framework.TransactionAi.dll"
+    },
+    {
       "path": "Client/vendor/common-client/package.json",
-      "sha256": "2e129342aacf6f9fd3c8513dca7155fd7f493891049f17575c3ea41dde8e657b"
+      "sha256": "c300189d1f5bcf4cff1ec699c3809a3ef304ed733b17e5a9e701eab5cf741794"
     },
     {
       "path": "Client/vendor/common-client/dist/common-client.css",
@@ -26,11 +35,15 @@
     },
     {
       "path": "Client/vendor/common-client/dist/common-client.js",
-      "sha256": "ddf0d05949f119273711eb6907fef5246163cb33bfaa900b30cee0bc676a28d8"
+      "sha256": "3a30e02eadc0aa0dc467afdd816053147939407d651fdddcbc31751e699a23a1"
     },
     {
       "path": "Client/vendor/common-client/dist/core-C3yyRqfR.js",
       "sha256": "b319b9c06414dacfdd7a6b6c88f8e1868e1246b2f008644a6a486a9304fe7d9f"
+    },
+    {
+      "path": "Client/vendor/common-client/dist/core.d.ts",
+      "sha256": "fa657f291f23404247d8000f37c492b11584e8cd9141f6c2b15dae7f98baa2c3"
     },
     {
       "path": "Client/vendor/common-client/dist/core.js",

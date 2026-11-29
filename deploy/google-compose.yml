@@ -4,6 +4,8 @@ services:
     environment:
       Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env}
       Authentication__Google__ClientSecretFile: /run/secrets/google_client_secret
+      GoogleDriveUpload__Enabled: "${GOOGLE_DRIVE_UPLOAD_ENABLED:-true}"
+      GoogleDriveUpload__RedirectUri: "https://${APP_DOMAIN:-localhost}/api/drive-imports/callback"
     secrets:
       - google_client_secret
 secrets:

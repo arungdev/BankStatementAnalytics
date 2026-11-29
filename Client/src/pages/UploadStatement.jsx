@@ -1,10 +1,12 @@
 import { canEditWorkspace } from '../utils/workspacePermissions';
 import useAsyncResource from '../hooks/useAsyncResource';
 import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
+import { DriveImportHistory, DriveUploadChoice } from '../components/GoogleDriveUpload';
+import { queueDriveUpload, useDriveConnection } from '../hooks/useDriveConnection';
 import RequestError from '../components/RequestError';
 import ImportWarnings from '../components/ImportWarnings';
 import PaginatedTable from '../components/PaginatedTable';
-import { useCallback, useState, useRef } from "react";
+import { useCallback, useId, useState, useRef } from "react";
 import { useAccount } from "../context/useAccount";
 import { ALL_ACCOUNTS } from "../components/AccountFilter";
 import { Badge, useAuth } from "@common/client";
@@ -13,9 +15,14 @@ import api from "../api/client";
 import { FiUploadCloud, FiFileText, FiTrash2, FiCheckCircle, FiAlertCircle, FiRotateCcw, FiHelpCircle } from "react-icons/fi";
 
 export default function UploadStatement({ onUploaded, showHistory = true, accountId } = {}) {
+  const fieldId = useId();
   const { role } = useAuth();
   const canEdit = canEditWorkspace(role);
   const authenticationOptions = useAuthenticationOptions();
+  const drive = useDriveConnection(canEdit);
+  const [queueWithDrive, setQueueWithDrive] = useState(false);
+  const [keepDriveOriginal, setKeepDriveOriginal] = useState(false);
+  const [driveVersion, setDriveVersion] = useState(0);
   const [accountDraft, setSelectedAccount] = useState("");
   const [file, setFile]                   = useState(null);
   const [password, setPassword]           = useState("");
@@ -62,6 +69,9 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
 
   const handleFileChange = (e) => {
     const picked = e.target.files?.[0];
+    setFile(null);
+    setPassword('');
+    setProgress(null);
     if (!picked) return;
     if (!selectedAccount) { setMessage({ text: "Please select an account first.", isError: true }); return; }
     if (!isValidFormat(picked)) {
@@ -69,7 +79,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    if (picked.size > 25_000_000) { setMessage({ text: 'Statement exceeds the 25 MB limit.', isError: true }); return; }
+    if (picked.size > 25_000_000) { setMessage({ text: 'Statement exceeds the 25 MB limit.', isError: true }); e.target.value = ''; return; }
     setMessage(null);
     setFile(picked);
   };
@@ -85,6 +95,18 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
     setProgress(0);
 
     try {
+      if (queueWithDrive && drive.connected) {
+        await queueDriveUpload('statement', file, {
+          accountId: selectedAccount, password: isPdf ? password : undefined, keepOriginal: keepDriveOriginal
+        }, event => setProgress(event.total ? Math.round(event.loaded * 100 / event.total) : null));
+        setMessage({ text: 'Statement queued. Track it in Background Upload History.', isError: false });
+        setDriveVersion(value => value + 1);
+        setFile(null);
+        setPassword('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
       const res = await uploadStatement(selectedAccount, file, (evt) => {
         if (!evt) return;
         const percent = evt.total ? Math.round((evt.loaded * 100) / evt.total) : null;
@@ -151,7 +173,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
         <h1 style={{ marginBottom: 0 }}>Upload Statement</h1>
       </div>
-      {authenticationOptions.retainOriginalUploads === false && <p className="text-muted">
+      {!queueWithDrive && authenticationOptions.retainOriginalUploads === false && <p className="text-muted">
         Your statement is processed in memory. Transactions and import history are saved; the original file is not retained.
       </p>}
 
@@ -162,8 +184,9 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
 
             {/* Account selector */}
             <div style={{ marginBottom: 'var(--space-6)' }}>
-              <label style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>Select Account</label>
+              <label htmlFor={`${fieldId}-account`} style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>Select Account</label>
               <select
+                id={`${fieldId}-account`}
                 value={selectedAccount}
                 onChange={(e) => setSelectedAccount(e.target.value)}
                 disabled={!!forcedAccountId || loading}
@@ -183,7 +206,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
 
             {/* File drop zone */}
             <div style={{ marginBottom: 'var(--space-8)' }}>
-              <label style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>Statement File</label>
+              <label htmlFor={`${fieldId}-file`} style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>Statement File</label>
 
               {!selectedAccount ? (
                 <div style={{ border: '2px dashed var(--border-color)', borderRadius: 'var(--radius-sm)', padding: 'clamp(28px, 6vw, 48px) 16px', textAlign: 'center', backgroundColor: 'var(--gray-100)' }}>
@@ -205,6 +228,9 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
                     }
                   </p>
                   <input
+                    id={`${fieldId}-file`}
+                    aria-label="Statement File"
+                    disabled={loadingFormats || !!formatsError || !canEdit}
                     type="file"
                     key={selectedAccount}
                     ref={fileInputRef}
@@ -257,10 +283,11 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
             {/* PDF password (only for protected e-statement PDFs) */}
             {isPdf && (
               <div style={{ marginBottom: 'var(--space-6)' }}>
-                <label style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>
+                <label htmlFor={`${fieldId}-password`} style={{ display: 'block', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--gray-700)', marginBottom: 'var(--space-2)' }}>
                   PDF Password
                 </label>
                 <input
+                  id={`${fieldId}-password`}
                   type="password"
                   className="field-input"
                   value={password}
@@ -283,7 +310,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
                   </span>
                   <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: progress === 100 ? 'var(--success)' : 'var(--primary)' }}>{progress}%</span>
                 </div>
-                <div className="progress">
+                <div className="progress" role="progressbar" aria-label="Statement upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress ?? undefined}>
                   <div className="progress-bar" style={{ width: `${progress}%`, background: progress === 100 ? 'var(--success)' : 'var(--primary)' }} />
                 </div>
               </div>
@@ -291,7 +318,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
 
             {/* Message */}
             {message && (
-              <div style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', backgroundColor: message.isError ? 'var(--danger-light)' : 'var(--success-light)', color: message.isError ? 'var(--danger)' : 'var(--success)', border: `1px solid ${message.isError ? 'var(--danger-border)' : 'var(--success)'}` }}>
+              <div role={message.isError ? 'alert' : 'status'} style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', backgroundColor: message.isError ? 'var(--danger-light)' : 'var(--success-light)', color: message.isError ? 'var(--danger)' : 'var(--success)', border: `1px solid ${message.isError ? 'var(--danger-border)' : 'var(--success)'}` }}>
                 {message.isError
                   ? <FiAlertCircle size={18} style={{ marginRight: 'var(--space-2)' }} />
                   : <FiCheckCircle size={18} style={{ marginRight: 'var(--space-2)' }} />
@@ -300,6 +327,8 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
               </div>
             )}
 
+            <DriveUploadChoice connection={drive} queued={queueWithDrive} keepOriginal={keepDriveOriginal}
+              onQueued={setQueueWithDrive} onKeepOriginal={setKeepDriveOriginal} />
             {/* Submit */}
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
@@ -310,12 +339,14 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
                 style={{ flex: 1, padding: '12px', fontSize: '15px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
               >
                 {loading ? <span className="spinner" style={{ width: '16px', height: '16px', borderTopColor: '#fff', borderRightColor: '#fff' }}></span> : <FiUploadCloud size={18} />}
-                {loading ? "Processing..." : "Upload Statement"}
+                {loading ? (queueWithDrive ? "Staging in Drive..." : "Processing...") : queueWithDrive && drive.connected ? "Queue Statement Import" : "Upload Statement"}
               </button>
             </div>
           </form>
         </div>
 
+        {drive.enabled && <DriveImportHistory key={forcedAccountId ?? "all"} kind="statement"
+          accountId={forcedAccountId} version={driveVersion} onCompleted={retryPage} />}
         {/* Upload History */}
         {showHistory && filteredUploads.length > 0 && (
           <div>

@@ -18,6 +18,7 @@ namespace BankStatementAnalytics.Controllers.Api
     /// </summary>
     [ApiController]
     [Route("api/test")]
+    [RequiresDeploymentFeature(DeploymentFeature.NotificationFixture)]
     public class TestNotificationApiController : TenantControllerBase
     {
         private const string TestPrefix = "TEST:";

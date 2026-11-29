@@ -1,3 +1,4 @@
+using BankStatementAnalytics.Services;
 using Common.Framework.Data;
 using Common.Framework.Web;
 
@@ -10,6 +11,7 @@ namespace BankStatementAnalytics.Controllers.Api
     /// registered in Program.cs as <see cref="BackupOptions"/> (product name, how the database is
     /// located, where the Uploads tree lives).
     /// </summary>
+    [RequiresDeploymentFeature(DeploymentFeature.InstanceBackup)]
     public class BackupApiController : BackupApiControllerBase
     {
         public BackupApiController(BackupService backup) : base(backup) { }

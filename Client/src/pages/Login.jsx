@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthError, AuthField, AuthPasswordField, AuthShell, AuthSubmit, useAuth } from "@common/client";
 import { apiErrorMessage } from '../utils/apiError';
-import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 import { googleLoginError } from '../utils/googleLoginError';
 import './Login.css';
 
@@ -23,8 +22,7 @@ function GoogleMark() {
   </svg>;
 }
 
-export default function Login() {
-  const options = useAuthenticationOptions();
+export default function Login({ options }) {
   const [searchParams] = useSearchParams();
   const { login } = useAuth();
   const [username, setUsername] = useState('');

@@ -3,6 +3,7 @@ import {
   FiCompass, FiCreditCard, FiUploadCloud, FiRepeat, FiTrendingUp, FiTarget, FiSettings,
 } from 'react-icons/fi';
 import { Button, Modal } from '@common/client';
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import './OnboardingGuide.css';
 
 const STEPS = [
@@ -29,7 +30,7 @@ const STEPS = [
       'PDF, CSV, or TXT — the page shows which formats your bank supports.',
       'Password-protected PDFs work; you’ll be asked for the password.',
       'Duplicates are skipped automatically, so re-uploading is always safe.',
-      'Prefer hands-off? Settings → Accounts can watch a folder and import new statements for you.',
+      { feature: 'hostFiles', text: 'Prefer hands-off? Settings → Accounts can watch a folder and import new statements for you.' },
     ],
   },
   {
@@ -61,7 +62,8 @@ const STEPS = [
     points: [
       'Budgets — monthly limits per category, with suggested amounts.',
       'Bills — recurring bills and due reminders, including credit-card bills.',
-      'The bell in the header collects what’s due, plus anything an auto-import failed on.',
+      'The bell in the header shows upcoming payments.',
+      { feature: 'importHistory', text: 'The bell also shows failed folder imports.' },
       'Investments — track deposits and maturity dates.',
     ],
   },
@@ -73,7 +75,7 @@ const STEPS = [
       'Categories — add your own categories, sub-categories and tags.',
       'Privacy — the eye button in the header hides amounts, and names too if you want.',
       'Appearance — light, dark, or follow your device, plus text size.',
-      'Reminders & Profile — desktop notifications, your password, and other users.',
+      'Reminders & Profile — desktop notifications and your login.',
     ],
   },
 ];
@@ -95,6 +97,9 @@ const STEPS = [
  */
 export default function OnboardingGuide({ open, onClose, hasAccounts, onAddAccount }) {
   const [step, setStep] = useState(0);
+  const hostFiles = useDeploymentFeature('hostFiles');
+  const importHistory = useDeploymentFeature('importHistory');
+  const available = { hostFiles, importHistory };
 
   // Rewind on the way out, so reopening from the ? button starts at step 1.
   // Done here rather than in an effect on `open`: every close path runs through
@@ -148,7 +153,9 @@ export default function OnboardingGuide({ open, onClose, hasAccounts, onAddAccou
         <p className="og-text">{current.text}</p>
         {current.points && (
           <ul className="og-points">
-            {current.points.map(p => <li key={p}>{p}</li>)}
+            {current.points.filter(point => typeof point === 'string' || available[point.feature])
+              .map(point => typeof point === 'string' ? point : point.text)
+              .map(point => <li key={point}>{point}</li>)}
           </ul>
         )}
       </div>

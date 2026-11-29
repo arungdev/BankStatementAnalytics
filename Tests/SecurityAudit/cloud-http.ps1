@@ -34,6 +34,12 @@ Check ($r.StatusCode -eq 200) 'Bob upload history request succeeds independently
 Check ((Call '/api/accounts' $alice @{accountHolderName='Denied';accountNumber='1234';bankName='HDFC'} 'POST' 'https://attacker.invalid').StatusCode -eq 403) 'cross-origin account creation rejected'
 Check ((Call '/api/auth/register' $null @{username='unexpected';password='Synthetic-unexpected-42!'} 'POST').StatusCode -eq 403) 'public registration disabled'
 Check ((Call '/api/backup/status' $admin $null).StatusCode -eq 403) 'public browser backup disabled'
+foreach ($hostPath in @('/api/network-access/status', '/api/update/status', '/api/statements/auto-imports', '/api/split-groups/import-takeout/status')) {
+    Check ((Call $hostPath $admin $null).StatusCode -eq 403) "public host API disabled ($hostPath)"
+}
+Check ((Call '/api/split-groups/gpay-profiles/preferences' $alice $null).StatusCode -eq 200) 'public shared GPay preferences remain available'
+$options = (Call '/api/auth/options' $null $null).Content | ConvertFrom-Json
+Check (!$options.features.hostFiles -and !$options.features.instanceBackup -and !$options.features.softwareUpdates) 'public options omit host capabilities'
 Check ((Call '/api/auth/logout' $alice @{} 'POST').StatusCode -eq 200) 'Alice logout'
 Check ((Call '/api/accounts' $alice $null).StatusCode -eq 401) 'Alice logout revokes access'
 Check ((Call '/api/accounts' $bob $null).StatusCode -eq 200) 'Alice logout does not log Bob out'

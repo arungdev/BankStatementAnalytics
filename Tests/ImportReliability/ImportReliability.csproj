@@ -7,4 +7,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../BankStatementAnalytics/BankStatementAnalytics.csproj" /></ItemGroup>
   <ItemGroup><Reference Include="Common.Framework"><HintPath>../../BankStatementAnalytics/lib/Common.Framework.dll</HintPath></Reference></ItemGroup>
+  <ItemGroup><Reference Include="Common.Framework.TransactionAi"><HintPath>../../BankStatementAnalytics/lib/Common.Framework.TransactionAi.dll</HintPath></Reference></ItemGroup>
 </Project>

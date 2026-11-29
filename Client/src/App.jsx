@@ -2,12 +2,14 @@ import { browserStorage } from './utils/browserStorage.js';
 import usePagePreference from './hooks/usePagePreference';
 import { oneOf } from './utils/viewPreferences';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, lazy, Suspense } from "react";
 import api from "./api/client";
 import { useAccount } from "./context/useAccount";
-import { Modal, useAuth } from "@common/client";
+import { Modal, RequestError, useAsyncResource, useAuth } from "@common/client";
 import { usePrivacy } from "./context/usePrivacy";
-import { FiHelpCircle, FiSearch } from "react-icons/fi";
+import { FiHelpCircle, FiMessageSquare, FiSearch } from "react-icons/fi";
+import { canEditWorkspace } from "./utils/workspacePermissions";
+import AssistantDrawer from "./components/AssistantDrawer";
 import CreateAccount from "./components/CreateAccount";
 const OnboardingGuide = lazy(() => import("./components/OnboardingGuide"));
 const SearchModal = lazy(() => import("./components/SearchModal"));
@@ -19,6 +21,8 @@ import NotificationBell from "./components/NotificationBell";
 import PrivacyToggle from "./components/PrivacyToggle";
 import Login from "./pages/Login";
 import useAuthenticationOptions from './hooks/useAuthenticationOptions';
+import useDeploymentFeature from './hooks/useDeploymentFeature';
+import AuthenticationOptionsProvider from './context/AuthenticationOptionsProvider';
 import Setup from "./pages/Setup";
 import InsightsFilters from "./components/filters/InsightsFilters";
 import ReportsFilters from "./components/filters/ReportsFilters";
@@ -43,7 +47,7 @@ import usePersistedRange from "./hooks/usePersistedRange";
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthGate />
+      <AuthenticationOptionsProvider><AuthGate /></AuthenticationOptionsProvider>
     </BrowserRouter>
   );
 }
@@ -65,18 +69,18 @@ function AuthGate() {
     );
   }
 
-  if (authenticationOptions.unavailable) return <div className="boot-splash">Unable to load sign-in options. Please reload this page.</div>;
+  if (authenticationOptions.unavailable) return <div className="boot-splash"><div role="alert">Unable to load sign-in options. Please reload this page.</div><button type="button" className="btn" onClick={authenticationOptions.retry}>Retry</button></div>;
   return (
     <Routes>
       <Route
         path="/setup"
-        element={authenticationOptions.googleOnly ? <Navigate to="/login" replace /> : (setupRequired ? <Setup /> : (isAuthenticated ? <Navigate to="/" replace /> : <Setup />))}
+        element={authenticationOptions.googleOnly ? <Navigate to="/login" replace /> : (setupRequired ? <Setup options={authenticationOptions} /> : (isAuthenticated ? <Navigate to="/" replace /> : <Setup options={authenticationOptions} />))}
       />
       <Route
         path="/login"
-        element={setupRequired ? <Navigate to="/setup" replace /> : (isAuthenticated && !new URLSearchParams(location.search).has('googleError') ? <Navigate to="/" replace /> : <Login />)}
+        element={setupRequired ? <Navigate to="/setup" replace /> : (isAuthenticated && !new URLSearchParams(location.search).has('googleError') ? <Navigate to="/" replace /> : <Login options={authenticationOptions} />)}
       />
-      <Route element={setupRequired ? <Navigate to="/setup" replace /> : (isAuthenticated ? <Layout softwareUpdatesEnabled={!authenticationOptions.publicHosting} /> : <Navigate to="/login" replace />)}>
+      <Route element={setupRequired ? <Navigate to="/setup" replace /> : (isAuthenticated ? <Layout /> : <Navigate to="/login" replace />)}>
         <Route path="/" element={<Overview />} />
         <Route path="/trends" element={<Trends />} />
         <Route path="/transactions" element={<Transactions />} />
@@ -91,6 +95,7 @@ function AuthGate() {
         <Route path="/investments" element={<Investments />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );
@@ -112,7 +117,17 @@ const PAGE_META = {
   '/settings': { title: 'Settings', subtitle: 'Accounts, categories, and preferences' },
 };
 
-function Layout({ softwareUpdatesEnabled }) {
+function subscribeToViewport(listener) {
+  window.addEventListener('resize', listener);
+  return () => window.removeEventListener('resize', listener);
+}
+
+function getViewportWidth() {
+  return window.innerWidth;
+}
+
+function Layout() {
+  const softwareUpdatesEnabled = useDeploymentFeature("softwareUpdates");
   const location = useLocation();
   const navigate = useNavigate();
   const { selectedAccountId, setSelectedAccountId, setAvailableAccounts } = useAccount();
@@ -122,7 +137,24 @@ function Layout({ softwareUpdatesEnabled }) {
   // don't re-render from this alone — React Router bails out on the cached
   // outlet element — so those pages call usePrivacy() themselves.
   const { maskAmounts, setMaskAmounts } = usePrivacy();
-  const { username } = useAuth();
+  const { username, role } = useAuth();
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantSelection, setAssistantSelection] = useState(null);
+  const viewportWidth = useSyncExternalStore(subscribeToViewport, getViewportWidth, () => 0);
+  const [preferredAssistantWidth, setPreferredAssistantWidth] = useState(null);
+  const docked = viewportWidth >= 1200;
+  const maxAssistantWidth = docked ? Math.min(760, Math.floor(viewportWidth * 0.5)) : Math.max(320, viewportWidth - 50);
+  const defaultAssistantWidth = docked ? (viewportWidth < 1500 ? 400 : 480) : 540;
+  const assistantWidth = Math.max(320, Math.min(preferredAssistantWidth ?? defaultAssistantWidth, maxAssistantWidth));
+  const dockWidth = docked ? assistantWidth : 0;
+  const showAssistant = assistantOpen && canEditWorkspace(role);
+  const registerAssistantSelection = useCallback((selection) => {
+    setAssistantSelection(selection);
+    return () => setAssistantSelection(current => current === selection ? null : current);
+  }, []);
+  const selectionMatchesPage = assistantSelection && (assistantSelection.kind === 'merchant'
+    ? location.pathname === '/merchants' : location.pathname === '/transactions');
+  const assistantRequest = showAssistant ? (selectionMatchesPage ? assistantSelection : {}) : null;
 
   // ── First-login onboarding guide ──────────────────────────────────────
   // Auto-opens once per user (flag kept in localStorage, keyed by username);
@@ -142,9 +174,10 @@ function Layout({ softwareUpdatesEnabled }) {
   // Fire desktop reminders for bills due soon and for failed auto-imports
   // (opt-in; see Settings → Reminders).
   useBillReminders();
-  useImportFailureNotifications();
+  useImportFailureNotifications(useDeploymentFeature("importHistory"));
 
-  const [accounts, setAccounts] = useState([]);
+  const loadAccounts = useCallback(signal => api.get('/statements/accounts', { signal }).then(res => res.data || []), []);
+  const { data: accounts, updateData: setAccounts, error: accountsError, loading: accountsLoading, retry: fetchAccounts } = useAsyncResource(loadAccounts, []);
   useEffect(() => { setAvailableAccounts(accounts); }, [accounts, setAvailableAccounts]);
   const [showCreate, setShowCreate] = useState(false);
   // Settings is a routed page (/settings) rather than a modal.
@@ -156,12 +189,6 @@ function Layout({ softwareUpdatesEnabled }) {
 
   const [previousPath, setPreviousPath] = useState(location.pathname);
   if (previousPath !== location.pathname) { setPreviousPath(location.pathname); setMobileNavOpen(false); }
-
-  const fetchAccounts = () => {
-    api.get('/statements/accounts')
-      .then(res => setAccounts(res.data || []))
-      .catch(() => { });
-  };
 
   // ── Insights filter state (lifted so header row & page share it) ──────
   // Insights now uses the globally selected account (same as Trends), so it
@@ -190,13 +217,6 @@ function Layout({ softwareUpdatesEnabled }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  // Sidebar accounts
-  useEffect(() => {
-    api.get('/statements/accounts')
-      .then(res => setAccounts(res.data))
-      .catch(() => setAccounts([]));
   }, []);
 
   const meta = PAGE_META[location.pathname] ?? { title: '' };
@@ -265,7 +285,7 @@ function Layout({ softwareUpdatesEnabled }) {
         onMobileClose={() => setMobileNavOpen(false)}
       />
 
-      <main className="main">
+      <main className="main" style={{ '--assistant-dock-width': showAssistant ? dockWidth + 'px' : '0px' }}>
         <PageHeader
           title={meta.title}
           subtitle={meta.subtitle}
@@ -273,6 +293,12 @@ function Layout({ softwareUpdatesEnabled }) {
           filters={filters}
           onMenuToggle={() => setMobileNavOpen(v => !v)}
           actions={<>
+            {canEditWorkspace(role) && (
+              <button type="button" className="btn icon" onClick={() => setAssistantOpen(open => !open)}
+                aria-expanded={showAssistant} aria-label={showAssistant ? "Close AI assistant" : "Open AI assistant"} title="AI assistant">
+                <FiMessageSquare size={16} /><span className="hidden-mobile">Ask AI</span>
+              </button>
+            )}
             <button
               onClick={() => setSearchOpen(true)}
               className="btn icon search-trigger-btn"
@@ -297,6 +323,14 @@ function Layout({ softwareUpdatesEnabled }) {
           </>}
           onSettings={location.pathname === '/settings' ? undefined : goSettings}
         />
+        {canEditWorkspace(role) && (
+          <AssistantDrawer key={username} request={assistantRequest} onClose={() => setAssistantOpen(false)} dockWidth={dockWidth}
+            width={viewportWidth < 480 ? 540 : assistantWidth}
+            onWidthChange={viewportWidth >= 480 ? width => setPreferredAssistantWidth(Math.min(width, maxAssistantWidth)) : undefined}
+            page={meta.title || 'Workspace'} path={location.pathname}
+            account={accounts.find(account => account.id === selectedAccountId && typeof account.id === 'number')}
+            masked={maskAmounts} />
+        )}
 
         <Suspense fallback={null}>
         {searchOpen && <SearchModal
@@ -352,16 +386,20 @@ function Layout({ softwareUpdatesEnabled }) {
           key={location.pathname}
           className="content route-fade"
           style={{
-            marginRight: (typeof window !== 'undefined' && window.innerWidth > 1024) ? remindersDock : 0,
+            marginRight: showAssistant && dockWidth ? dockWidth : ((typeof window !== 'undefined' && window.innerWidth > 1024) ? remindersDock : 0),
             transition: "margin-right 0.2s ease"
           }}
         >
+          <RequestError error={accountsError} onRetry={fetchAccounts} />
+          {accountsLoading && accounts.length === 0 ? <div role="status">Loading accounts…</div> :
+          accountsError && accounts.length === 0 ? null :
           <Suspense fallback={<div role="status" style={{ padding: '24px' }}>Loading page…</div>}><Outlet context={{
             accounts,
             setAccounts,
             openAddAccount: () => setShowCreate(true),
             onAccountCreated: fetchAccounts,
             openSettings: goSettings,
+            registerAssistantSelection,
             insightRange,
             insightGroupBy,
             trendsPeriod,
@@ -369,7 +407,7 @@ function Layout({ softwareUpdatesEnabled }) {
             transactionsRange,
             reportType,
             reportPeriod,
-          }} /></Suspense>
+          }} /></Suspense>}
         </section>
       </main>
     </div>

@@ -149,7 +149,7 @@ namespace BankStatementAnalytics.Services
 
         private async Task SweepAsync(CancellationToken stoppingToken)
         {
-            if (SecurityRuntime.PublicHosting) return;
+            if (!SecurityRuntime.HostFilesEnabled) return;
             if (Tenancy.AppTenantRuntime.Enabled && !Tenancy.AppTenantRuntime.Context.HasScope) {
                 foreach(var userId in Tenancy.AppTenantRuntime.ActiveUserIds()) {
                     using var tenant=Tenancy.AppTenantRuntime.EnterUser(userId);

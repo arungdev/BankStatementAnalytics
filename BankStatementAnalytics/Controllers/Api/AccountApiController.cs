@@ -181,7 +181,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // GET: api/accounts/browse-folders  — server-side folder browser backing the
         // auto-import folder picker (a browser cannot read real filesystem paths).
         // No path → list drives; otherwise list that folder's subfolders.
-        [HttpGet("browse-folders")]
+        [HttpGet("browse-folders"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public IActionResult BrowseFolders([FromQuery] string? path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -256,7 +256,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // PUT: api/accounts/{id}/auto-import  — configure the watch folder the
         // background importer sweeps for this account, plus the optional PDF password.
-        [HttpPut("{id}/auto-import")]
+        [HttpPut("{id}/auto-import"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
         public async Task<IActionResult> UpdateAutoImport(int id, [FromBody] UpdateAutoImportRequest request,
             [FromServices] WatchFolderImportService watcher)
         {

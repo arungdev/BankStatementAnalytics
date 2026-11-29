@@ -1,0 +1,33 @@
+{
+  "Title": "Bank Statement Analytics",
+  "Actions": [
+    {
+      "Command": "Local-Docker.bat",
+      "Label": "Local Docker",
+      "Description": "Build or start an existing image"
+    },
+    {
+      "Command": "build-app.bat",
+      "Label": "Windows app",
+      "Description": "Build the standalone executable"
+    },
+    {
+      "Command": "build-release.bat",
+      "Label": "Release tools",
+      "Description": "Build installers or release artifacts"
+    },
+    {
+      "Command": "Setup.bat",
+      "Arguments": [
+        "--cloud"
+      ],
+      "Label": "Cloud setup",
+      "Description": "Install and configure a server"
+    },
+    {
+      "Command": "Update.bat",
+      "Label": "Cloud update",
+      "Description": "Update an existing server"
+    }
+  ]
+}

@@ -90,8 +90,9 @@ const saveNotifiedImports = set => writeStoredStringSet(NOTIFIED_IMPORTS_KEY, se
  * (WatchFolderImportService.SweepInterval), so a failure usually happens while the
  * app is already open and would otherwise sit silently in the bell until a reload.
  */
-export function useImportFailureNotifications() {
+export function useImportFailureNotifications(enabled) {
   useEffect(() => {
+    if (!enabled) return;
     if (!remindersEnabled()) return;
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
 
@@ -137,5 +138,5 @@ export function useImportFailureNotifications() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, []);
+  }, [enabled]);
 }

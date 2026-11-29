@@ -21,7 +21,7 @@ public class GPayEvidenceApiController : TenantControllerBase
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
     }
     [HttpPost("auto-match")] public async Task<IActionResult> AutoMatch() => Ok(await _service.AutoMatchActivities(CurrentUserId));
-    [HttpPost("preview-path")]
+    [HttpPost("preview-path"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
     public async Task<IActionResult> PreviewPath(ImportTakeoutPathRequest request) {
         try {
             if(string.IsNullOrWhiteSpace(request.FilePath)||!System.IO.File.Exists(request.FilePath))return BadRequest(new {message="File not found."});

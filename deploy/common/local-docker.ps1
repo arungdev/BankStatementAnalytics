@@ -55,6 +55,7 @@ try {
     }
     Write-Host 'Google Console: use an OAuth Web application client.'
     Write-Host 'Add authorized redirect URI: https://localhost:8443/signin-google'
+    Write-Host 'Add authorized redirect URI: https://localhost:8443/api/drive-imports/callback'
     Write-Host 'Keep your cloud redirect URI if using the same client. A separate development client is preferable.'
     if ($Reconfigure -or -not $values.GOOGLE_CLIENT_ID -or -not (Test-Path (Join-Path $state 'google_client_secret.txt'))) {
         $id = Read-Host 'Google Client ID (sample: your-client-id.apps.googleusercontent.com)'
@@ -89,6 +90,7 @@ services:
     environment:
       Kestrel__Endpoints__Http__Url: http://+:8080
       Kestrel__Endpoints__Https__Url: https://+:8443
+      GoogleDriveUpload__RedirectUri: https://localhost:8443/api/drive-imports/callback
       Kestrel__Endpoints__Https__Certificate__Path: /run/secrets/local_devcert
       Kestrel__Endpoints__Https__Certificate__Password: ${LOCAL_CERT_PASSWORD:?Missing local certificate password}
     secrets:

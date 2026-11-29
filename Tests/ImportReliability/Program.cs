@@ -11,6 +11,8 @@ using BankStatementAnalytics.Services.Parser;
 using BankStatementAnalytics.Services.Pdf;
 using Common.Framework.Auth;
 using Common.Framework.Data;
+using Common.Framework.TransactionAi;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using NHibernate.Mapping.ByCode;
 using Npgsql;
@@ -102,6 +104,182 @@ using (var session = DbHelper.GetSession()) {
 }
 Check((await importer.ImportAsync(other, bytes, "other.txt", null, false)).Outcome == ImportOutcome.Success,
     "file deduplication is scoped to each account");
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction()) {
+    session.Save(new Category { OwnerUserId = 101, Name = "AI test category" });
+    transaction.Commit();
+}
+var aiSettings = new TransactionAiSettings(Path.Combine(scratch, "ai"), new EphemeralDataProtectionProvider(), "regression-ai");
+await aiSettings.SaveAsync("local-101", new("regression", "synthetic", "synthetic-key"), default);
+var aiController = new TransactionAiApiController([new RegressionAiProvider()], aiSettings) {
+    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+        User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "101")], "regression")) } }
+};
+var transactionSelection = new TransactionAiApiController.SuggestionsRequest([new(account.Id, "HDFC", "REF1"), new(account.Id, "HDFC", "REF2")]);
+var transactionPreview = (CategorySharingPreview)((OkObjectResult)await aiController.Suggest(transactionSelection with { Preview = true }, default)).Value!;
+var aiResult = await aiController.Suggest(transactionSelection with { PreviewFingerprint = transactionPreview.Fingerprint }, default);
+Check(aiResult is OkObjectResult aiOk
+    && System.Text.Json.JsonSerializer.Serialize(aiOk.Value).Contains("REF2")
+    && !System.Text.Json.JsonSerializer.Serialize(aiOk.Value).Contains("REF1"),
+    "AI suggests categories for eligible imported transactions");
+Check(await aiController.Suggest(new([new(other.Id, "HDFC", "REF2")]), default) is NotFoundObjectResult,
+    "AI rejects selections in another user's account");
+int aiMerchantId;
+int foreignMerchantId;
+using (var session = DbHelper.GetSession())
+{
+    aiMerchantId = session.Query<Merchant>().First(m => m.OwnerUserId == 101).Id;
+    foreignMerchantId = session.Query<Merchant>().First(m => m.OwnerUserId == 202).Id;
+}
+var merchantSelection = new TransactionAiApiController.MerchantSuggestionsRequest([aiMerchantId, foreignMerchantId]);
+var merchantPreview = (CategorySharingPreview)((OkObjectResult)await aiController.SuggestMerchants(merchantSelection with { Preview = true }, default)).Value!;
+var merchantSuggestions = await aiController.SuggestMerchants(merchantSelection with { PreviewFingerprint = merchantPreview.Fingerprint }, default);
+Check(merchantSuggestions is OkObjectResult merchantOk
+    && System.Text.Json.JsonSerializer.Serialize(merchantOk.Value).Contains($"\"merchantId\":{aiMerchantId},")
+    && !System.Text.Json.JsonSerializer.Serialize(merchantOk.Value).Contains($"\"merchantId\":{foreignMerchantId},"),
+    "AI suggests merchant categories only for merchants in the current workspace");
+var payloadPreview = await aiController.Suggest(new([new(account.Id, "HDFC", "REF2")], Preview: true), default);
+Check(payloadPreview is OkObjectResult { Value: CategorySharingPreview preview }
+    && preview.Transactions.Length == 1 && preview.Options.Length > 0 && preview.Fingerprint.Length == 64,
+    "category preview returns the merchant labels and allowed category options");
+Check(await aiController.Suggest(new([new(account.Id, "HDFC", "REF2")], PreviewFingerprint: new string('0', 64)), default)
+    is ConflictObjectResult, "category suggestions reject a changed preview");
+Check(await aiController.Suggest(transactionSelection, default) is ConflictObjectResult
+    && await aiController.SuggestMerchants(merchantSelection, default) is ConflictObjectResult,
+    "category providers require a reviewed sharing payload");
+var assistantHistory = new AssistantHistory(Path.Combine(scratch, "assistant"), new EphemeralDataProtectionProvider());
+var chatProvider = new RegressionChatProvider();
+var assistant = new AssistantApiController(assistantHistory, aiSettings, [chatProvider]) {
+    ControllerContext = aiController.ControllerContext
+};
+async Task<IActionResult> SendWithPreview(AssistantApiController.ChatRequest request)
+{
+    var previewResult = await assistant.Send(request with { PreviewAttachment = true }, default);
+    if (previewResult is not OkObjectResult previewOk) return previewResult;
+    var payload = System.Text.Json.JsonSerializer.SerializeToElement(previewOk.Value);
+    var result = await assistant.Send(request with { AttachmentFingerprint = payload.GetProperty("fingerprint").GetString() }, default);
+    Check(result is OkObjectResult { Value: AssistantThread approvedThread }
+        && approvedThread.Messages[^1].AttachedDataJson == payload.GetProperty("attachedDataJson").GetString(),
+        "assistant sends the exact approved financial attachment");
+    return result;
+}
+var cashRequest = new AssistantApiController.ChatRequest(null, "Show my cash flow", true, account.Id);
+Check(await assistant.Send(cashRequest, default) is ConflictObjectResult && chatProvider.Context == "",
+    "assistant requires approval before sharing cash flow");
+var chat = await SendWithPreview(cashRequest);
+Check(chat is OkObjectResult { Value: AssistantThread { Messages.Count: 2 } savedChat }
+    && savedChat.Messages[1].CashFlow?.Length == 6 && chatProvider.Context.Contains("one selected account"),
+    "assistant saves a chat with server-calculated cash flow");
+var savedThread = (AssistantThread)((OkObjectResult)chat).Value!;
+var ownedBudget = new Budget { OwnerUserId = 101, Category = "Private test label", MonthlyLimit = 125 };
+var foreignBudget = new Budget { OwnerUserId = 202, Category = "Foreign test label", MonthlyLimit = 999 };
+var detectedDeposit = new BankTransaction { AccountId = account.Id, BankReference = "AI-DEPOSIT", BankType = "HDFC",
+    TransactionDate = DateTime.Today, Debit = 3000, Mode = "INTERNAL", Narration = "RD INSTALLMENT 123456789" };
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Save(ownedBudget);
+    session.Save(foreignBudget);
+    session.Save(detectedDeposit);
+    transaction.Commit();
+}
+foreach (var kind in new[] { "transfers", "splits", "budgets", "goals", "bills", "investments" })
+{
+    var summaryResult = await SendWithPreview(new(savedThread.Id, "Summarize the attached data", false, account.Id, SummaryKind: kind));
+    Check(summaryResult is OkObjectResult { Value: AssistantThread summaryThread }
+        && summaryThread.Messages[^1].Summary?.Metrics.Length > 0, $"assistant calculates the {kind} summary");
+    if (kind == "budgets")
+        Check(chatProvider.Context.Contains("\"Value\": 125") && !chatProvider.Context.Contains("999")
+            && !chatProvider.Context.Contains("Private test label"), "assistant shares budget totals without private labels or foreign records");
+    if (kind == "investments")
+    {
+        var actual = new DepositService().GetSummary(101, [account.Id]);
+        var attachment = ((AssistantThread)((OkObjectResult)summaryResult).Value!).Messages[^1].Summary!;
+        Check(actual.RdPlanCount > 0 && attachment.Metrics.Single(metric => metric.Label == "Total invested").Value == actual.TotalInvested
+            && !chatProvider.Context.Contains("123456789"), "assistant investments match detected deposits without sharing references");
+    }
+}
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Delete(ownedBudget);
+    session.Delete(foreignBudget);
+    session.Delete(detectedDeposit);
+    transaction.Commit();
+}
+var continued = await assistant.Send(new(savedThread.Id, "Explain the result. Key: synthetic-key. Email: demo@example.test", false, null), default);
+Check(continued is OkObjectResult { Value: AssistantThread { Messages.Count: 16 } continuedChat }
+    && !continuedChat.Messages[^2].Text.Contains("synthetic-key")
+    && !continuedChat.Messages[^2].Text.Contains("demo@example.test")
+    && await assistant.Open(savedThread.Id, default) is OkObjectResult,
+    "assistant reopens and continues persisted conversations");
+Check(await assistant.Rename(savedThread.Id, new("My cash flow"), default)
+    is OkObjectResult { Value: AssistantThread { Title: "My cash flow" } },
+    "assistant renames a saved conversation");
+var peakDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-2);
+var peakDebit = new BankTransaction { AccountId = account.Id, BankReference = "AI-PEAK", BankType = "HDFC",
+    TransactionDate = peakDate, Debit = 78000, CategoryOverride = "Peak test spending" };
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Save(peakDebit);
+    transaction.Commit();
+}
+var drivers = await SendWithPreview(new(savedThread.Id, "What drove spending?", true, account.Id,
+    "category", ComparePeakSpending: true));
+Check(drivers is OkObjectResult { Value: AssistantThread driversThread }
+    && driversThread.Messages[^1].Spending is { } driverData
+    && driverData.Start == peakDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+    && driverData.Rows.Any(row => row.Label == "Peak test spending" && row.Debit == 78000),
+    "assistant attaches category drivers for the actual high-spending month");
+var dailyResult = await SendWithPreview(new(savedThread.Id, "Which day did I spend most?", false, account.Id, SummaryKind: "dailySpending"));
+Check(dailyResult is OkObjectResult { Value: AssistantThread dailyThread }
+    && dailyThread.Messages[^1].Summary?.Metrics[0] is { Value: 78000 } peak
+    && peak.Label == peakDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+    "assistant ranks spending by actual transaction date");
+var paymentMerchant = new Merchant { OwnerUserId = 101, Name = "Assistant Produce" };
+var payment = new BankTransaction { AccountId = account.Id, BankReference = "PRIVATE-PAY-REF", BankType = "HDFC",
+    TransactionDate = DateTime.Today, Debit = 450, CounterParty = paymentMerchant };
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Save(paymentMerchant);
+    session.Save(payment);
+    transaction.Commit();
+}
+var paymentPreview = (OkObjectResult)await assistant.PreviewMerchantPayments(new("Assistant Produce", account.Id), default);
+var reviewed = System.Text.Json.JsonSerializer.SerializeToElement(paymentPreview.Value);
+var fingerprint = reviewed.GetProperty("fingerprint").GetString();
+Check(await assistant.Send(new(savedThread.Id, "Paid amount?", false, account.Id, Merchant: "Assistant Produce"), default)
+    is ConflictObjectResult, "merchant payments require an approved preview");
+var paymentReply = await assistant.Send(new(savedThread.Id, "Paid amount?", false, account.Id,
+    Merchant: "Assistant Produce", MerchantFingerprint: fingerprint), default);
+Check(paymentReply is OkObjectResult { Value: AssistantThread paymentThread }
+    && paymentThread.Messages[^1].MerchantPayments?.TotalPaid == 450
+    && paymentThread.Messages[^1].AttachedDataJson == reviewed.GetProperty("attachedDataJson").GetString()
+    && !chatProvider.Context.Contains("PRIVATE-PAY-REF"), "merchant payment summary shares exactly the reviewed database result");
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Delete(payment);
+    session.Delete(paymentMerchant);
+    transaction.Commit();
+}
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
+{
+    session.Delete(peakDebit);
+    transaction.Commit();
+}
+foreach (var group in new[] { "category", "merchant" })
+{
+    var breakdown = await SendWithPreview(new(savedThread.Id, "Summarize spending", false, account.Id, group));
+    Check(breakdown is OkObjectResult { Value: AssistantThread spendingThread }
+        && spendingThread.Messages[^1].Spending?.Group == group && spendingThread.Messages[^1].CashFlow == null,
+        $"assistant loads only the requested {group} spending breakdown");
+}
+Check(await assistant.Send(new(null, "Show another account", true, other.Id), default) is NotFoundObjectResult,
+    "assistant refuses to aggregate another user's account");
+assistant.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+    User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "202")], "regression")) } };
+Check(await assistant.Open(savedThread.Id, default) is NotFoundResult,
+    "assistant chat history is isolated per user");
+assistant.ControllerContext = aiController.ControllerContext;
+Check(await assistant.Delete(savedThread.Id, default) is NoContentResult
+    && await assistant.Open(savedThread.Id, default) is NotFoundResult, "assistant deletes saved history");
 var concurrentBytes = Encoding.UTF8.GetBytes(header + "04/10/26,UPI-RACE-TESTBANK-123456789015,04/10/26,10.00,,RACE1,915.00\n");
 var simultaneous = await Task.WhenAll(importer.ImportAsync(account, concurrentBytes, "race-manual.txt", null, false),
     importer.ImportAsync(account, concurrentBytes, "race-watched.txt", null, true));
@@ -173,7 +351,7 @@ var controller = new StatementApiController(importer, protector) {
 };
 Check(await controller.GetTransactions((int)other.Id) is NotFoundResult, "transaction endpoint refuses another user's account");
 Check(await controller.Upload(null!, (int)other.Id) is NotFoundResult, "upload endpoint checks ownership before processing a file");
-Check(controller.GetUploads((int)other.Id) is NotFoundResult, "upload history endpoint refuses another user's account");
+Check(controller.GetUploads((int)other.Id, new DeploymentCapabilities(new ConfigurationBuilder().Build(), new RegressionEnvironment())) is NotFoundResult, "upload history endpoint refuses another user's account");
 var passwordController = new AccountApiController(protector) { ControllerContext = controller.ControllerContext };
 using var watcherServices = new ServiceCollection().BuildServiceProvider();
 var passwordWatcher = new WatchFolderImportService(watcherServices.GetRequiredService<IServiceScopeFactory>());
@@ -204,7 +382,7 @@ using (var lifecycleWatcher = new WatchFolderImportService(watcherServices.GetRe
     Check(sharedSweep.IsCanceled, "watcher shutdown cancels queued import-now requests during startup");
     Check(lifecycleWatcher.TriggerSweepAsync().IsCanceled, "a stopped watcher never queues requests that cannot finish");
 }
-Check(await controller.GetAccounts() is OkObjectResult, "account endpoint executes batched summaries with tenant scope");
+Check(await controller.GetAccounts(new DeploymentCapabilities(new ConfigurationBuilder().Build(), new RegressionEnvironment())) is OkObjectResult, "account endpoint executes batched summaries with tenant scope");
 var card = new Account { OwnerUserId = 101, BankName = Bank.HDFCCreditCard, AccountNumber = "synthetic-card", AccountHolderName = "Synthetic" };
 var emptyCard = new Account { OwnerUserId = 101, BankName = Bank.HDFCCreditCard, AccountNumber = "synthetic-empty", AccountHolderName = "Synthetic" };
 using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction()) {
@@ -234,8 +412,9 @@ using (var cancelledSearch = new CancellationTokenSource()) {
     try { await searchController.Search("CARD-", cancelledSearch.Token); throw new Exception("cancelled search continued"); }
     catch (OperationCanceledException) { Check(true, "cancelled search stops database work"); }
 }
-SecurityRuntime.Configure(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
-    .AddInMemoryCollection(new Dictionary<string, string?> { ["Deployment:PublicHosting"] = "true" }).Build());
+var cloudConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?> { ["Deployment:PublicHosting"] = "true" }).Build();
+SecurityRuntime.Configure(cloudConfig);
 var originalsBefore = Directory.Exists(UploadStorage.Root)
     ? Directory.GetFiles(UploadStorage.Root, "*", SearchOption.AllDirectories).Order().ToArray() : Array.Empty<string>();
 var cloudBytes = Encoding.UTF8.GetBytes(header + "04/10/26,UPI-CLOUD-TESTBANK-123456789099,04/10/26,10.00,,CLOUD1,890.00\n");
@@ -254,7 +433,7 @@ Check((await importer.ImportAsync(account, "MZsynthetic"u8.ToArray(), "fake.csv"
 Check((await importer.ImportAsync(account, "not a PDF"u8.ToArray(), "fake.pdf", null, false)).Outcome == ImportOutcome.InvalidFile,
     "PDF extension requires PDF content");
 var gpay = new GPayTakeoutService();
-var profileController = new SplitGroupsApiController(null!, gpay) { ControllerContext = controller.ControllerContext };
+var profileController = new SplitGroupsApiController(null!, gpay, new DeploymentCapabilities(cloudConfig, new RegressionEnvironment())) { ControllerContext = controller.ControllerContext };
 Check(await profileController.UpdateProfilePreferences(new() { UserName = "Cloud Alice", BankAccountIds = [account.Id] }) is OkObjectResult,
     "cloud user can update profile preferences through the public API");
 Check(await profileController.UpdateProfilePreferences(new() { WatchFolderPath = scratch }) is BadRequestObjectResult,
@@ -392,7 +571,7 @@ async Task<bool> PasswordRequestDenied(bool cloud, string scheme)
     var action = new ActionContext(http, new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor());
     var filters = new List<Microsoft.AspNetCore.Mvc.Filters.IFilterMetadata>();
     var context = new Microsoft.AspNetCore.Mvc.Filters.ResourceExecutingContext(action, filters, new List<Microsoft.AspNetCore.Mvc.ModelBinding.IValueProviderFactory>());
-    var filter = new SecurityBoundaryFilter(config, new RegressionEnvironment(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SecurityBoundaryFilter>.Instance);
+    var filter = new SecurityBoundaryFilter(config, new DeploymentCapabilities(config, new RegressionEnvironment()), Microsoft.Extensions.Logging.Abstractions.NullLogger<SecurityBoundaryFilter>.Instance);
     await filter.OnResourceExecutionAsync(context, () => Task.FromResult(new Microsoft.AspNetCore.Mvc.Filters.ResourceExecutedContext(action, filters)));
     return context.Result is ObjectResult { StatusCode: 403 };
 }
@@ -435,4 +614,27 @@ sealed class RegressionEnvironment : Microsoft.AspNetCore.Hosting.IWebHostEnviro
     public string ContentRootPath { get; set; } = "";
     public Microsoft.Extensions.FileProviders.IFileProvider WebRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
     public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+}
+
+sealed class RegressionAiProvider : ITransactionCategorizationProvider
+{
+    public string Id => "regression";
+    public string DefaultModel => "synthetic";
+
+    public Task<IReadOnlyList<CategoryPrediction>> SuggestAsync(string apiKey, string model,
+        IReadOnlyList<CategorizationInput> transactions, IReadOnlyList<CategoryOption> options, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<CategoryPrediction>>(transactions.Select(t => new CategoryPrediction(t.Id, options[0].Id)).ToArray());
+}
+
+sealed class RegressionChatProvider : IFinancialChatProvider
+{
+    public string Id => "regression";
+    public string Context { get; private set; } = "";
+
+    public Task<string> ReplyAsync(string apiKey, string model, IReadOnlyList<FinancialChatMessage> messages,
+        string context, CancellationToken cancellationToken)
+    {
+        Context = context;
+        return Task.FromResult("Synthetic assistant reply.");
+    }
 }

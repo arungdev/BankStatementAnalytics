@@ -2,11 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthError, AuthField, AuthPasswordField, AuthShell, AuthSubmit, useAuth } from "@common/client";
 import { apiErrorMessage } from '../utils/apiError';
-import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 
-export default function Setup() {
+export default function Setup({ options }) {
   const { needsSetup, register } = useAuth();
-  const options = useAuthenticationOptions();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');

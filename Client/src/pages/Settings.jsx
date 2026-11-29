@@ -2,7 +2,6 @@ import { apiErrorMessage } from '../utils/apiError';
 import { startGuardedRequest } from '../utils/guardedRequest';
 import { browserStorage } from '../utils/browserStorage.js';
 import { canEditWorkspace } from '../utils/workspacePermissions';
-import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 import AppearanceSettings from "../components/settings/AppearanceSettings";
 import ReminderSettings from "../components/settings/ReminderSettings";
 import PrivacySettings from "../components/settings/PrivacySettings";
@@ -13,7 +12,9 @@ import AccountSettings from "../components/settings/AccountSettings";
 import CategorySettings from "../components/settings/CategorySettings";
 import TagSettings from "../components/settings/TagSettings";
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useOutletContext, useSearchParams } from "react-router-dom";
+import { Navigate, useOutletContext, useSearchParams } from "react-router-dom";
+import { useDeploymentFeatures } from "../hooks/useDeploymentFeature";
+import { resolveSettingsTab } from "../utils/deploymentFeatures";
 import { FiCreditCard, FiTag, FiBookmark, FiUser, FiPlus, FiX, FiBell, FiSun, FiMoon, FiMonitor, FiEyeOff, FiRotateCcw, FiAlertCircle, FiCheckCircle, FiSearch, FiCornerDownLeft, FiRefreshCw, FiDatabase, FiHelpCircle, FiZap, FiWifi, FiUserCheck } from "react-icons/fi";
 import api from "../api/client";
 import { updateCardSettings } from "../api/cards";
@@ -24,11 +25,13 @@ import { triggerAutoImportSweep, getAutoImports, retryAutoImport } from "../api/
 import { useAccount } from "../context/useAccount";
 import { Badge, Drawer, useAuth, useTheme, Modal } from "@common/client";
 import { usePrivacy } from "../context/usePrivacy";
+import { DriveSettings } from '../components/GoogleDriveUpload';
 import ProfileSettings from "../components/ProfileSettings";
 
 import NetworkSettings from "../components/NetworkSettings";
 import ConfirmDialog from "../components/ConfirmDialog";
 import RulesManager from "../components/RulesManager";
+import TransactionAiSettings from "../components/TransactionAiSettings";
 import { getBackupStatus, downloadBackup, restoreBackup, readApiError } from "../api/backup";
 import { getUpdateStatus, getUpdateInstallation, checkForUpdates, downloadUpdate, cancelDownload, applyUpdate, downloadUpdateBinary } from "../api/update";
 import { getUpdateOutcome, isInstallingUpdate } from "../utils/updateProgress";
@@ -54,13 +57,14 @@ const SECTIONS = [
   { id: 'categories', group: 'finance', label: 'Categories', hint: 'How spending is grouped', icon: <FiTag size={17} />, title: 'Categories', subtitle: 'Organize your spending into categories and sub-categories.' },
   { id: 'tags', group: 'finance', label: 'Tags', hint: 'Labels & transaction flags', icon: <FiBookmark size={17} />, title: 'Tags', subtitle: 'Manage tags used to label and filter your transactions.' },
   { id: 'rules', group: 'finance', label: 'Rules', hint: 'Auto-categorization & tagging', icon: <FiZap size={17} />, title: 'Categorization Rules', subtitle: 'Automatically categorize, tag, and annotate transactions on import.' },
+  { id: 'ai', group: 'finance', edit: true, label: 'AI Assistant', hint: 'Provider, model, and key', icon: <FiZap size={17} />, title: 'AI Assistant', subtitle: 'Manage your connection for chat, financial summaries, and category suggestions.' },
   { id: 'reminders', group: 'preferences', label: 'Reminders', hint: 'Bill due alerts', icon: <FiBell size={17} />, title: 'Bill reminders', subtitle: 'Get a desktop notification when a recurring bill is due soon.' },
   { id: 'privacy', group: 'preferences', label: 'Privacy', hint: 'What the eye icon hides', icon: <FiEyeOff size={17} />, title: 'Privacy', subtitle: 'Control what is hidden on screen when someone is looking over your shoulder.' },
   { id: 'appearance', group: 'preferences', label: 'Appearance', hint: 'Theme & text size', icon: <FiSun size={17} />, title: 'Appearance', subtitle: 'Choose how the app looks on this device.' },
-  { id: 'network', group: 'system', label: 'Network', hint: 'Access from phone & LAN', icon: <FiWifi size={17} />, title: 'Local Network Access', subtitle: 'Allow or block access from other phones, tablets, or computers on your Wi-Fi network.' },
+  { id: 'network', feature: 'networkAccess', group: 'system', label: 'Network', hint: 'Access from phone & LAN', icon: <FiWifi size={17} />, title: 'Local Network Access', subtitle: 'Allow or block access from other phones, tablets, or computers on your Wi-Fi network.' },
   { id: 'profile', group: 'system', label: 'Profile', hint: 'Login & users', icon: <FiUser size={17} />, title: 'Profile', subtitle: 'Manage your login and, as an admin, the other users on this app.' },
-  { id: 'backup', group: 'system', label: 'Backup', hint: 'Save & restore everything', icon: <FiDatabase size={17} />, title: 'Backup & restore', subtitle: 'Save a copy of everything in this app, and put it back later or on another machine.' },
-  { id: 'updates', group: 'system', label: 'Updates', hint: 'Version & software update', icon: <FiRefreshCw size={17} />, title: 'Software updates', subtitle: 'Check for new releases, view changelogs, and upgrade your installation.' },
+  { id: 'backup', feature: 'instanceBackup', group: 'system', label: 'Backup', hint: 'Save & restore everything', icon: <FiDatabase size={17} />, title: 'Backup & restore', subtitle: 'Save a copy of everything in this app, and put it back later or on another machine.' },
+  { id: 'updates', feature: 'softwareUpdates', group: 'system', label: 'Updates', hint: 'Version & software update', icon: <FiRefreshCw size={17} />, title: 'Software updates', subtitle: 'Check for new releases, view changelogs, and upgrade your installation.' },
   { id: 'help', group: 'support', label: 'Help', hint: 'Report a problem', icon: <FiHelpCircle size={17} />, title: 'Help & feedback', subtitle: 'Hit a bug, or want something the app does not do yet? Raise it on GitHub — every link here opens in a new tab.' },
 ];
 
@@ -71,12 +75,13 @@ const SECTIONS = [
    which case we just open the section). */
 const SETTINGS_INDEX = [
   { section: 'accounts', anchor: 'accounts-list', title: 'Bank accounts', desc: 'Rename, check the balance, or remove an account', keywords: 'account bank rename delete remove balance holder name number linked add' },
-  { section: 'accounts', anchor: 'accounts-list', title: 'Manual import & upload history', desc: 'Upload a statement and review imported or failed files for an account', keywords: 'manual import upload statement history file pdf csv txt revert retry failed' },
-  { section: 'accounts', anchor: 'auto-import', title: 'Auto-import folder', desc: 'Watch a folder and import new statements automatically', keywords: 'auto import automatic watch folder statement pdf password protected browse import now history retry failed' },
+  { section: 'accounts', anchor: 'accounts-list', title: 'Manual import & upload history', desc: 'Upload a statement and review imported files for an account', keywords: 'manual import upload statement history file pdf csv txt revert' },
+  { section: 'accounts', anchor: 'auto-import', feature: 'hostFiles', title: 'Auto-import folder', desc: 'Watch a folder and import new statements automatically', keywords: 'auto import automatic watch folder statement pdf password protected browse import now history retry failed' },
   { section: 'accounts', anchor: 'card-details', title: 'Credit limit & statement day', desc: 'Card details used for utilization and billing cycles', keywords: 'credit card limit utilization statement day billing cycle shared limit add-on' },
   { section: 'categories', anchor: 'categories-list', title: 'Categories & sub-categories', desc: 'Add, rename, or delete spending categories', keywords: 'category categories sub-category subcategory spending group tag rename delete add' },
   { section: 'tags', anchor: 'tags-list', title: 'Tags', desc: 'Add, rename, or delete transaction tags', keywords: 'tag tags label flags marker rename delete add remove' },
   { section: 'rules', anchor: 'rules-list', title: 'Categorization rules', desc: 'Automatically categorize, tag, and annotate transactions on import', keywords: 'rules rule categorize condition match pattern keyword tag auto override annotate regex' },
+  { section: 'ai', anchor: 'transaction-ai', edit: true, title: 'AI connection', desc: 'Connect Gemini for the assistant', keywords: 'gemini ai provider api key model categorize quota' },
   { section: 'reminders', anchor: 'reminders-enable', title: 'Desktop notifications', desc: 'Turn bill reminders on and send a test notification', keywords: 'notification desktop reminder alert toast bill due test enable permission blocked' },
   { section: 'reminders', anchor: 'reminder-window', title: 'Reminder window', desc: 'How many days before a bill is due to remind you', keywords: 'reminder window days before due lead time' },
   { section: 'privacy', anchor: 'privacy-amounts', title: 'Hide amounts', desc: 'Mask every rupee value on screen', keywords: 'privacy hide amount mask money rupee blur eye incognito shoulder' },
@@ -85,8 +90,8 @@ const SETTINGS_INDEX = [
   { section: 'appearance', anchor: 'text-size', title: 'Text size', desc: 'Scale all text in the app', keywords: 'text size font bigger smaller zoom scale accessibility readable' },
   { section: 'network', anchor: 'network-access', title: 'Local network access', desc: 'Enable or disable accessing the app from other devices on the same Wi-Fi', keywords: 'network wifi lan ip remote device phone tablet mobile connect address host' },
   { section: 'profile', anchor: 'profile-account', title: 'Your login', desc: 'Signed-in user and role', keywords: 'profile username role admin signed in login account' },
-  { section: 'profile', anchor: 'profile-account', title: 'Change password', desc: 'Set a new password for your login', keywords: 'change password reset credentials security login' },
-  { section: 'profile', anchor: 'profile-users', title: 'Users', desc: 'Add, disable, or delete other users', keywords: 'user users add create disable delete role admin permission access' },
+  { section: 'profile', anchor: 'profile-account', feature: 'localCredentials', title: 'Change password', desc: 'Set a new password for your login', keywords: 'change password reset credentials security login' },
+  { section: 'profile', anchor: 'profile-users', admin: true, title: 'Users', desc: 'Add, disable, or delete other users', keywords: 'user users add create disable delete role admin permission access' },
   { section: 'backup', anchor: 'backup-download', title: 'Download a backup', desc: 'Save every account, transaction and statement file to one zip', keywords: 'backup download save export zip copy archive data safety disaster move machine' },
   { section: 'backup', anchor: 'backup-restore', title: 'Restore from a backup', desc: 'Replace everything in this app with the contents of a backup', keywords: 'restore import upload recover revert replace rollback zip backup migrate' },
   { section: 'updates', anchor: 'updates-check', title: 'Check for updates', desc: 'Check GitHub releases for the latest version and release notes', keywords: 'update version upgrade release notes changelog download install patch new auto update' },
@@ -196,12 +201,29 @@ export default function Settings() {
   const { selectedAccountId, setSelectedAccountId } = useAccount();
   const { isAdmin, role } = useAuth();
   const canEdit = canEditWorkspace(role);
-  const authenticationOptions = useAuthenticationOptions();
-  const canManageServer = isAdmin && !authenticationOptions.loading && !authenticationOptions.unavailable && !authenticationOptions.publicHosting;
+  const can = useDeploymentFeatures();
+  const canManageServer = can('hostFiles');
+  const softwareUpdatesEnabled = can('softwareUpdates');
+  const desktopInstallerEnabled = can('desktopInstaller');
+  const backupEligible = can('instanceBackup');
+  const [backupStatus, setBackupStatus] = useState(null);
+  useEffect(() => {
+    if (!backupEligible) return;
+    return startGuardedRequest(getBackupStatus, response => setBackupStatus(response.data ?? { supported: false }),
+      () => setBackupStatus({ supported: false }));
+  }, [backupEligible]);
+  const backupSupported = backupStatus?.supported === true;
+  const visibleSections = useMemo(() => SECTIONS
+    .filter(section => can(section.feature) && (!section.edit || canEdit) && (section.id !== 'backup' || backupSupported))
+    .map(section =>
+    section.id === 'accounts' && !canManageServer
+      ? { ...section, hint: 'Banks & cards', subtitle: 'Your linked bank accounts and card details.' }
+      : section), [can, canEdit, canManageServer, backupSupported]);
   const { preference, setPreference, fontSize, setFontSize } = useTheme();
   const { maskAmounts, setMaskAmounts, maskNamesEnabled, setMaskNamesEnabled } = usePrivacy();
   const [rememberedTab, setRememberedTab] = usePagePreference('settings', 'section', 'accounts', { scope: 'workspace', validate: value => SECTIONS.some(section => section.id === value) });
-  const activeTab = searchParams.get('tab') || rememberedTab;
+  const requestedTab = searchParams.get('tab');
+  const activeTab = resolveSettingsTab(visibleSections, requestedTab || rememberedTab);
   const setActiveTab = (tab) => {
     setRememberedTab(tab);
     setSearchParams(tab === 'accounts' ? {} : { tab }, { replace: true });
@@ -851,7 +873,7 @@ export default function Settings() {
 
   // Instance-wide and admin-only: a backup holds every user's data, and a restore replaces all
   // of it. Status is fetched lazily — only an admin who actually opens the section pays for it.
-  const [backupStatus, setBackupStatus] = useState(null);
+
   const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [restoreFile, setRestoreFile] = useState(null);
   const [restoreProgress, setRestoreProgress] = useState(0);
@@ -859,12 +881,7 @@ export default function Settings() {
   const [backupError, setBackupError] = useState(null);
   const restoreInputRef = useRef(null);
 
-  useEffect(() => {
-    if (activeTab !== 'backup' || !isAdmin || backupStatus) return;
-    getBackupStatus()
-      .then(res => setBackupStatus(res.data))
-      .catch(() => setBackupStatus({ supported: false, reason: 'Could not reach the server to check whether backup is available.' }));
-  }, [activeTab, isAdmin, backupStatus]);
+
 
   const handleDownloadBackup = async () => {
     setDownloadingBackup(true);
@@ -922,14 +939,16 @@ export default function Settings() {
   const updateState = updateStatus?.state;
 
   useEffect(() => {
+    if (!desktopInstallerEnabled) return;
     let disposed = false;
     getUpdateInstallation().then(res => {
       if (!disposed) setManualInstallation(res.data?.requiresManualInstallation !== false);
     }).catch(() => { /* Older servers also need the safe desktop installation flow. */ });
     return () => { disposed = true; };
-  }, []);
+  }, [desktopInstallerEnabled]);
 
   useEffect(() => {
+    if (!softwareUpdatesEnabled) return;
     let timer;
     let disposed = false;
     let fetching = false;
@@ -975,7 +994,7 @@ export default function Settings() {
     const interval = isBusy ? 1000 : (activeTab === "updates" ? 5000 : 60000);
     timer = setInterval(fetchStatus, interval);
     return () => { disposed = true; clearInterval(timer); };
-  }, [activeTab, manualInstallation, updateState]);
+  }, [activeTab, manualInstallation, updateState, softwareUpdatesEnabled]);
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -1066,12 +1085,13 @@ export default function Settings() {
     const terms = q.split(/\s+/);
     return SETTINGS_INDEX
       .filter(item => {
-        const hay = `${item.title} ${item.desc} ${item.keywords} ${SECTIONS.find(s => s.id === item.section)?.label}`.toLowerCase();
+        if ((item.admin && !isAdmin) || (item.edit && !canEdit) || !can(item.feature) || !visibleSections.some(section => section.id === item.section)) return false;
+        const hay = `${item.title} ${item.desc} ${item.keywords} ${visibleSections.find(s => s.id === item.section)?.label}`.toLowerCase();
         return terms.every(t => hay.includes(t));
       })
       // Title matches first — they're what people usually mean.
       .sort((a, b) => Number(b.title.toLowerCase().includes(terms[0])) - Number(a.title.toLowerCase().includes(terms[0])));
-  }, [q]);
+  }, [q, can, canEdit, isAdmin, visibleSections]);
 
   const jumpTo = (item) => {
     setQuery("");
@@ -1125,10 +1145,10 @@ export default function Settings() {
     const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
     let next = null;
     if (keys[e.key]) {
-      const i = SECTIONS.findIndex(s => s.id === activeTab);
-      next = SECTIONS[(i + keys[e.key] + SECTIONS.length) % SECTIONS.length];
-    } else if (e.key === 'Home') next = SECTIONS[0];
-    else if (e.key === 'End') next = SECTIONS[SECTIONS.length - 1];
+      const i = visibleSections.findIndex(s => s.id === activeTab);
+      next = visibleSections[(i + keys[e.key] + visibleSections.length) % visibleSections.length];
+    } else if (e.key === 'Home') next = visibleSections[0];
+    else if (e.key === 'End') next = visibleSections.at(-1);
     if (!next) return;
     e.preventDefault();
     setActiveTab(next.id);
@@ -1146,15 +1166,14 @@ export default function Settings() {
     appearance: THEME_OPTIONS.find(t => t.id === preference)?.label,
     network: null,
     profile: null,
-    backup: isAdmin ? null : 'Admin',
     updates: updateStatus?.updateInfo?.isUpdateAvailable ? 'New' : null,
     help: null,
   };
 
-  const section = SECTIONS.find(s => s.id === activeTab) ?? SECTIONS[0];
-  const activeIndex = SECTIONS.findIndex(s => s.id === section.id);
-  const prevSection = activeIndex > 0 ? SECTIONS[activeIndex - 1] : null;
-  const nextSection = activeIndex < SECTIONS.length - 1 ? SECTIONS[activeIndex + 1] : null;
+  const section = visibleSections.find(s => s.id === activeTab);
+  const activeIndex = visibleSections.findIndex(s => s.id === section.id);
+  const prevSection = activeIndex > 0 ? visibleSections[activeIndex - 1] : null;
+  const nextSection = activeIndex < visibleSections.length - 1 ? visibleSections[activeIndex + 1] : null;
   const currentGroup = SECTION_GROUPS.find(g => g.id === section.group);
   const cardAccounts = accounts.filter(a => a.bankName === 'HDFCCreditCard');
 
@@ -1170,13 +1189,17 @@ export default function Settings() {
 
   const renderBackup = () => <BackupSettings SettingCard={SettingCard} backupError={backupError} backupStatus={backupStatus} downloadingBackup={downloadingBackup} formatBytes={formatBytes} handleDownloadBackup={handleDownloadBackup} handleRestore={handleRestore} isAdmin={isAdmin} restoreFile={restoreFile} restoreInputRef={restoreInputRef} restoreProgress={restoreProgress} restoring={restoring} setBackupError={setBackupError} setRestoreFile={setRestoreFile} />;
 
-  const renderUpdates = () => <UpdateSettings SettingCard={SettingCard} applyingUpdate={applyingUpdate} manualInstallation={manualInstallation} checkingUpdate={checkingUpdate} formatBytes={formatBytes} handleApplyUpdate={handleApplyUpdate} handleCancelDownload={handleCancelDownload} handleCheckUpdate={handleCheckUpdate} handleDownloadUpdate={handleDownloadUpdate} handleSaveFileDirectly={handleSaveFileDirectly} updateError={updateError} updateMessage={updateMessage} updateStatus={updateStatus} />;
+  const renderUpdates = () => <UpdateSettings SettingCard={SettingCard} canCheckUpdates={isAdmin} desktopInstallerEnabled={desktopInstallerEnabled} applyingUpdate={applyingUpdate} manualInstallation={manualInstallation} checkingUpdate={checkingUpdate} formatBytes={formatBytes} handleApplyUpdate={handleApplyUpdate} handleCancelDownload={handleCancelDownload} handleCheckUpdate={handleCheckUpdate} handleDownloadUpdate={handleDownloadUpdate} handleSaveFileDirectly={handleSaveFileDirectly} updateError={updateError} updateMessage={updateMessage} updateStatus={updateStatus} />;
 
   const renderAccounts = () => <AccountSettings onAccountSettingsSaved={handleAccountSettingsSaved} onGpayPanelWidthChange={setGpayPanelWidth} accounts={accounts} autoDraft={autoDraft} autoDrafts={autoDrafts} autoOpen={autoOpen} browse={browse} cardAccounts={cardAccounts} cardDraft={cardDraft} cardDrafts={cardDrafts} editAccountName={editAccountName} editingAccountId={editingAccountId} gpayAutoOpen={gpayAutoOpen} gpayConfig={gpayConfig} gpayDraftPath={gpayDraftPath} gpayMessage={gpayMessage} gpaySweeping={gpaySweeping} gpayUserName={gpayUserName} handleDeleteAccount={handleDeleteAccount} handleImportNow={handleImportNow} handleOpenNamePicker={handleOpenNamePicker} handleSaveAutoImport={handleSaveAutoImport} handleSaveCardSettings={handleSaveCardSettings} handleSaveGPayAutoImport={handleSaveGPayAutoImport} handleSaveGPayUserName={handleSaveGPayUserName} handleSweepGPay={handleSweepGPay} handleToggleAutoImport={handleToggleAutoImport} handleToggleGPayAutoImport={handleToggleGPayAutoImport} handleUpdateAccount={handleUpdateAccount} canEdit={canEdit} canManageServer={canManageServer} loadBrowse={loadBrowse} onlyLinkCreatedByMe={onlyLinkCreatedByMe} openBrowse={openBrowse} openBrowseGPay={openBrowseGPay} openHistory={openHistory} setAutoDraft={setAutoDraft} setAutoOpen={setAutoOpen} setBrowse={setBrowse} setCardDraft={setCardDraft} setCardDrafts={setCardDrafts} setEditAccountName={setEditAccountName} setEditingAccountId={setEditingAccountId} setGpayAutoOpen={setGpayAutoOpen} setGpayConfig={setGpayConfig} setGpayDraftPath={setGpayDraftPath} setGpayMessage={setGpayMessage} setGpayUserName={setGpayUserName} setOnlyLinkCreatedByMe={setOnlyLinkCreatedByMe} setParticipantList={setParticipantList} setSplitDisplayFilter={setSplitDisplayFilter} splitDisplayFilter={splitDisplayFilter} sweeping={sweeping} />;
 
   const renderCategories = () => <CategorySettings activeSubCatInputId={activeSubCatInputId} categories={categories} editCatName={editCatName} editCatNameError={editCatNameError} editingCatId={editingCatId} handleAddCategory={handleAddCategory} handleAddSubCategory={handleAddSubCategory} handleDeleteCategory={handleDeleteCategory} handleDeleteSubCategory={handleDeleteSubCategory} handleUpdateCategory={handleUpdateCategory} canEdit={canEdit} newCatName={newCatName} newCatNameError={newCatNameError} newSubCatName={newSubCatName} newSubCatNameError={newSubCatNameError} setActiveSubCatInputId={setActiveSubCatInputId} setEditCatName={setEditCatName} setEditCatNameError={setEditCatNameError} setEditingCatId={setEditingCatId} setNewCatName={setNewCatName} setNewCatNameError={setNewCatNameError} setNewSubCatName={setNewSubCatName} setNewSubCatNameError={setNewSubCatNameError} />;
 
   const renderTags = () => <TagSettings editTagName={editTagName} editTagNameError={editTagNameError} editingTagId={editingTagId} handleAddTag={handleAddTag} handleDeleteTag={handleDeleteTag} handleUpdateTag={handleUpdateTag} canEdit={canEdit} newTagError={newTagError} newTagName={newTagName} setEditTagName={setEditTagName} setEditTagNameError={setEditTagNameError} setEditingTagId={setEditingTagId} setNewTagError={setNewTagError} setNewTagName={setNewTagName} tags={tags} />;
+
+  if (requestedTab === 'backup' && backupEligible && backupStatus === null)
+    return <p role="status">Loading settings…</p>;
+  if (requestedTab && requestedTab !== activeTab) return <Navigate to="/settings?tab=accounts" replace />;
 
   return (
     <div className="settings-page" style={{ marginRight: gpayPanelWidth, transition: "margin-right 0.2s ease" }}>
@@ -1216,7 +1239,7 @@ export default function Settings() {
             onKeyDown={onNavKeyDown}
           >
             {SECTION_GROUPS.map(group => {
-              const groupSections = SECTIONS.filter(s => s.group === group.id);
+              const groupSections = visibleSections.filter(s => s.group === group.id);
               if (!groupSections.length) return null;
               return (
                 <div key={group.id} className="settings-nav-group">
@@ -1266,7 +1289,7 @@ export default function Settings() {
                     {results.length} result{results.length === 1 ? '' : 's'} for “{query.trim()}”
                   </h1>
                   <p className="settings-panel-sub">
-                    {results.length ? 'Press Enter to open the first result.' : 'Try a word like theme, password, folder, or reminder.'}
+                    {results.length ? 'Press Enter to open the first result.' : 'Try a word like theme, account, or reminder.'}
                   </p>
                 </div>
               </header>
@@ -1280,7 +1303,7 @@ export default function Settings() {
                 ) : (
                   <div className="search-results">
                     {results.map((item, i) => {
-                      const sec = SECTIONS.find(s => s.id === item.section);
+                      const sec = visibleSections.find(s => s.id === item.section);
                       const grp = SECTION_GROUPS.find(g => g.id === sec?.group);
                       return (
                         <button key={`${item.section}-${item.title}`} className="search-result" onClick={() => jumpTo(item)}>
@@ -1333,7 +1356,7 @@ export default function Settings() {
                     <FiRefreshCw size={14} /> Refresh
                   </button>
                 )}
-                {activeTab === 'updates' && (
+                {activeTab === 'updates' && isAdmin && (
                   <button
                     className="btn small"
                     onClick={handleCheckUpdate}
@@ -1350,11 +1373,16 @@ export default function Settings() {
                 {activeTab === 'categories' && renderCategories()}
                 {activeTab === 'tags' && renderTags()}
                 {activeTab === 'rules' && <RulesManager />}
+                {activeTab === 'ai' && canEdit && (
+                  <SettingCard anchor="transaction-ai" title="Provider settings" icon={<FiZap size={17} />}>
+                    <TransactionAiSettings />
+                  </SettingCard>
+                )}
                 {activeTab === 'reminders' && renderReminders()}
                 {activeTab === 'privacy' && renderPrivacy()}
                 {activeTab === 'appearance' && renderAppearance()}
                 {activeTab === 'network' && <NetworkSettings />}
-                {activeTab === 'profile' && <div id="set-profile-account"><ProfileSettings /></div>}
+                {activeTab === 'profile' && <div id="set-profile-account"><ProfileSettings /><DriveSettings canEdit={canEdit} /></div>}
                 {activeTab === 'backup' && renderBackup()}
                 {activeTab === 'updates' && renderUpdates()}
                 {activeTab === 'help' && renderHelp()}

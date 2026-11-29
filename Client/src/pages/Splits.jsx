@@ -9,7 +9,10 @@ import { FiPlus, FiCheck, FiX, FiUsers, FiAlertCircle, FiTrash2, FiLink, FiSciss
 import api from '../api/client';
 import { currencyFormatter, maskName } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
-import { Modal, Drawer } from "@common/client";
+import { DriveImportHistory, DriveUploadChoice } from '../components/GoogleDriveUpload';
+import { queueDriveUpload, useDriveConnection } from '../hooks/useDriveConnection';
+import { canEditWorkspace } from '../utils/workspacePermissions';
+import { Modal, Drawer, useAuth } from "@common/client";
 import StatCard from '../components/StatCard';
 import GPayGroupList from '../components/GPayGroupList';
 import GPayTakeoutReview from '../components/GPayTakeoutReview';
@@ -19,6 +22,7 @@ import { isImportedGPayGroup, isImportedGPayExpense } from "../utils/groupMember
 import { gpayPreferenceKey, readGPayPreference } from '../utils/gpayPreferences';
 import usePagePreference from '../hooks/usePagePreference';
 import { oneOf } from '../utils/viewPreferences';
+import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import { createSplitGroup, updateSplitMember, linkTransactionToMember, unlinkTransactionFromMember, deleteSplitMember, deleteSplitGroup, getCandidateTransactions, createBillGroup, deleteBillGroup, addBillGroupMember, importTakeoutPath, importTakeoutUpload, getSplitGroupById } from "../api/splits";
 
 const fmtDate = (d) =>
@@ -58,6 +62,13 @@ const formatChatDate = (d) => {
 export default function Splits() {
   usePrivacy();
   const location = useLocation();
+  const { role } = useAuth();
+  const canEdit = canEditWorkspace(role);
+  const drive = useDriveConnection(canEdit);
+  const [queueWithDrive, setQueueWithDrive] = useState(false);
+  const [keepDriveOriginal, setKeepDriveOriginal] = useState(false);
+  const [driveVersion, setDriveVersion] = useState(0);
+  const [driveQueued, setDriveQueued] = useState(false);
   const [splitLinkError, setSplitLinkError] = useState(null);
   const [splitLinkAttempt, setSplitLinkAttempt] = useState(0);
   const [splitFilter, setSplitFilter] = useState(
@@ -74,17 +85,18 @@ export default function Splits() {
   const [linkedTransaction, setLinkedTransaction] = useState(null);
   const [activityPanelWidth, setActivityPanelWidth] = useState(0);
 
+  const canImportFromServer = useDeploymentFeature('hostFiles');
   const loadSplits = useCallback(async signal => {
     const responses = await Promise.all([
       api.get('/split-groups/bill-groups', { signal }), api.get('/split-groups/suggestions', { signal }),
       api.get('/split-groups', { signal }), api.get('/split-groups/participants/suggest', { signal }),
       api.get('/split-groups/gpay-profiles', { signal }),
-      api.get('/split-groups/import-takeout/status', { signal }).catch(() => null),
+      canImportFromServer ? api.get('/split-groups/import-takeout/status', { signal }).catch(() => null) : null,
     ]);
     return { allBillGroups: responses[0].data || [], suggestions: responses[1].data || [],
       allGroups: responses[2].data || [], participantSuggestions: responses[3].data || [],
       gpayProfiles: responses[4].data || [], takeoutStatus: responses[5]?.data };
-  }, []);
+  }, [canImportFromServer]);
   const { data: splitData, loading, error: loadError, retry: loadData } = useAsyncResource(loadSplits,
     { allBillGroups: [], suggestions: [], allGroups: [], participantSuggestions: [], gpayProfiles: [], takeoutStatus: null });
   const { allBillGroups, suggestions, allGroups, participantSuggestions, gpayProfiles, takeoutStatus } = splitData;
@@ -137,17 +149,18 @@ export default function Splits() {
   const [linkingMemberContext, setLinkingMemberContext] = useState(null); // { groupId, member }
 
   // Google Pay Takeout Import states
-  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(() => location.state?.openDriveImport === true);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [importError, setImportError] = useState(null);
 
   const handleSyncLocalTakeout = async () => {
+    if (!canImportFromServer || !takeoutStatus?.localFileDetected) return;
     setImporting(true);
     setImportError(null);
     try {
-      const res = await importTakeoutPath(takeoutStatus?.defaultPath || 'D:\\BankStatements\\Gpay\\takeout-20261003T045601Z-1-001.zip');
+      const res = await importTakeoutPath(takeoutStatus.defaultPath);
       setImportResult(res.data);
       loadData();
     } catch (err) {
@@ -158,11 +171,23 @@ export default function Splits() {
     }
   };
 
+  const isTakeoutZip = selectedFile?.name.toLowerCase().endsWith(".zip");
+  const backgroundTakeout = isTakeoutZip && queueWithDrive && drive.connected;
+  const importProfileId = gpayProfiles.some(profile => profile.id === gpayProfileId) ? gpayProfileId : undefined;
+
   const handleUploadTakeoutFile = async () => {
     if (!selectedFile) return;
     setImporting(true);
     setImportError(null);
+    setDriveQueued(false);
     try {
+      if (backgroundTakeout) {
+        await queueDriveUpload('gpay', selectedFile, { keepOriginal: keepDriveOriginal, profileId: importProfileId });
+        setDriveQueued(true);
+        setDriveVersion(value => value + 1);
+        setSelectedFile(null);
+        return;
+      }
       const fd = new FormData();
       fd.append('file', selectedFile);
       const res = await importTakeoutUpload(fd);
@@ -790,6 +815,15 @@ export default function Splits() {
           </p>
         </div>
         <div className="splits-page-actions">
+          {drive.enabled && <button type="button" className="btn btn--outline" onClick={() => {
+            setImportError(null);
+            setImportResult(null);
+            setDriveQueued(false);
+            setSelectedFile(null);
+            setImportModalOpen(true);
+          }}>
+            <FiUploadCloud size={16} /> Import Google Pay
+          </button>}
 
           <button
             className="btn btn--outline"
@@ -1827,7 +1861,8 @@ export default function Splits() {
 
       {/* ── GOOGLE PAY TAKEOUT IMPORT MODAL ── */}
       <Modal
-        isOpen={importModalOpen}
+        open={importModalOpen}
+        dismissible={!importing}
         onClose={() => { if (!importing) { setImportModalOpen(false); setImportResult(null); } }}
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1835,7 +1870,7 @@ export default function Splits() {
             <span>Import Google Pay Takeout</span>
           </div>
         }
-        size="lg"
+        width={720}
       >
         <div style={{ padding: '4px' }}>
           {importResult ? (
@@ -1961,7 +1996,7 @@ export default function Splits() {
               )}
 
               {/* Option A: Server Local File Detected */}
-              {takeoutStatus?.localFileDetected && (
+              {canImportFromServer && takeoutStatus?.localFileDetected && (
                 <div style={{
                   border: '1.5px solid #10b981', background: 'rgba(16, 185, 129, 0.05)',
                   padding: '16px', borderRadius: '10px', marginBottom: '20px'
@@ -2055,11 +2090,16 @@ export default function Splits() {
                       disabled={importing}
                       style={{ padding: '7px 16px', fontSize: '13px', fontWeight: 600 }}
                     >
-                      {importing ? 'Importing...' : 'Upload & Sync'}
+                      {importing ? 'Uploading...' : backgroundTakeout ? 'Queue Import' : 'Upload & Sync'}
                     </button>
                   )}
                 </div>
               </div>
+
+              {isTakeoutZip && <DriveUploadChoice connection={drive} queued={queueWithDrive} keepOriginal={keepDriveOriginal}
+                onQueued={setQueueWithDrive} onKeepOriginal={setKeepDriveOriginal} />}
+              {driveQueued && <p role="status">Google Pay archive queued for import.</p>}
+              {drive.enabled && <DriveImportHistory kind="gpay" version={driveVersion} onCompleted={loadData} />}
 
               {/* Close Button */}
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

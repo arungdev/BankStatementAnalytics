@@ -47,7 +47,7 @@ namespace BankStatementAnalytics.Services
         }
 
         public async Task<StatementImportResult> ImportAsync(
-            Account account, byte[] bytes, string fileName, string? password, bool autoImported)
+            Account account, byte[] bytes, string fileName, string? password, bool autoImported, bool storeOriginal = true)
         {
             if (bytes == null || bytes.Length == 0)
                 return Invalid("File is empty");
@@ -101,7 +101,7 @@ namespace BankStatementAnalytics.Services
 
             var accountFolder = UploadStorage.AccountFolderName(account);
             var folder = Path.Combine(UploadStorage.Root, accountFolder);
-            var retainOriginal = !SecurityRuntime.PublicHosting;
+            var retainOriginal = storeOriginal && SecurityRuntime.RetainsOriginalUploads;
             if (retainOriginal) Directory.CreateDirectory(folder);
 
             var storedName = retainOriginal ? $"{accountFolder}/{Guid.NewGuid()}{ext}" : "";
