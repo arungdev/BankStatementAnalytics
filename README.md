@@ -156,7 +156,7 @@ in `Client/`. Compile the product `.iss` with Inno Setup when validating install
 
 ## Builds & deployment
 
-Release version: **v4.0.0**. See [release artifacts and upgrade prerequisites](docs/releases/RELEASE_NOTES_v4.0.0.md)
+Target release: **v5.0.0**. See [release artifacts and upgrade prerequisites](docs/releases/RELEASE_NOTES_v5.0.0.md)
 for changes, upgrade requirements, and remaining publication checks.
 
 - **Single-file EXE** — `build-app.bat` (repo root) publishes a self-contained
