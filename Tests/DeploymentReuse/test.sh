@@ -62,6 +62,6 @@ sed 's/DB_NAME=invoice_db/DB_NAME=other_db/' "$fixture/valid.env" > "$fixture/de
 if bash "$module/restore.sh" "$snapshot" --replace-current-data 2>/dev/null; then
     echo 'Cross-project snapshot accepted' >&2; exit 1
 fi
-test ! -s "$DEPLOY_TEST_TRACE"
+test "$(cat "$DEPLOY_TEST_TRACE")" = 'compose exec -T invoice_postgres pg_restore --list'
 echo 'PASS: a snapshot for another database is rejected before destructive operations'
 echo "Synthetic test artifacts: $fixture"

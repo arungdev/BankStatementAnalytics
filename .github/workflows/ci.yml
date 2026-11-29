@@ -8,12 +8,12 @@ jobs:
   linux-deployment:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: pwsh -NoProfile -File scripts/verify-common-deployment.ps1
       - run: pwsh -NoProfile -File Tests/DeploymentReuse/package.ps1
       - run: bash Tests/DeploymentReuse/test.sh
       - run: bash Tests/DeploymentReuse/https-session.sh
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core age
@@ -52,8 +52,8 @@ jobs:
       run:
         working-directory: Client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
@@ -68,8 +68,8 @@ jobs:
     # SQLite's vendored native runtime and the portable Windows build run here.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - run: powershell -NoProfile -File Tests/DeploymentReuse/ssh-auth.ps1
@@ -97,8 +97,8 @@ jobs:
     env:
       BSA_TEST_POSTGRES: Host=localhost;Port=5432;Database=bsa_regression;Username=regression;Password=regression
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - run: dotnet run --project Tests/ImportReliability -p:ValidationBuild=true
