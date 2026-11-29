@@ -2,8 +2,9 @@ import { FiAlertCircle, FiCheckCircle, FiRefreshCw, FiZap, FiX, FiDownloadCloud,
 import { Badge } from "@common/client";
 import { formatDate } from "../../utils/format";
 
-export default function UpdateSettings({ SettingCard, canCheckUpdates, desktopInstallerEnabled, applyingUpdate, manualInstallation = true, checkingUpdate, formatBytes, handleApplyUpdate, handleCancelDownload, handleCheckUpdate, handleDownloadUpdate, handleSaveFileDirectly, updateError, updateMessage, updateStatus }) {
+export default function UpdateSettings({ SettingCard, canCheckUpdates, desktopInstallerEnabled, applyingUpdate, manualInstallation = true, checkingUpdate, formatBytes, handleApplyUpdate, handleCancelDownload, handleCheckUpdate, handleDownloadUpdate, updateError, updateMessage, updateStatus }) {
     const info = updateStatus?.updateInfo;
+    const installerUrl = info?.downloadUrl?.startsWith("https://") ? info.downloadUrl : null;
     const currentVer = info?.currentVersion || 'unknown';
     const latestVer = info?.latestVersion || currentVer;
     const isAvailable = !!info?.isUpdateAvailable;
@@ -108,9 +109,11 @@ export default function UpdateSettings({ SettingCard, canCheckUpdates, desktopIn
               </div>
               <div className="setting-card-control" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {desktopInstallerEnabled && (manualInstallation ? (
-                  <button className="btn primary small" onClick={handleSaveFileDirectly} disabled={applyingUpdate || !info?.downloadUrl}>
-                    <FiDownload size={14} /> {applyingUpdate ? 'Downloading setup…' : 'Download setup (.exe)'}
-                  </button>
+                  installerUrl && (
+                    <a className="btn primary small" href={installerUrl} target="_blank" rel="noreferrer">
+                      <FiDownload size={14} /> Download setup (.exe)
+                    </a>
+                  )
                 ) : isReady ? (
                   <button
                     className="btn primary small"
@@ -136,14 +139,15 @@ export default function UpdateSettings({ SettingCard, canCheckUpdates, desktopIn
                   </button>
                 ))}
 
-                {desktopInstallerEnabled && !manualInstallation && <button
+                {desktopInstallerEnabled && !manualInstallation && installerUrl && <a
                   className="btn small"
-                  onClick={handleSaveFileDirectly}
-                  disabled={applyingUpdate}
+                  href={installerUrl}
+                  target="_blank"
+                  rel="noreferrer"
                   title="Download installer .exe directly to this computer"
                 >
                   <FiDownload size={14} /> Download setup (.exe)
-                </button>}
+                </a>}
 
                 {info?.htmlUrl && (
                   <a

@@ -33,7 +33,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import RulesManager from "../components/RulesManager";
 import TransactionAiSettings from "../components/TransactionAiSettings";
 import { getBackupStatus, downloadBackup, restoreBackup, readApiError } from "../api/backup";
-import { getUpdateStatus, getUpdateInstallation, checkForUpdates, downloadUpdate, cancelDownload, applyUpdate, downloadUpdateBinary } from "../api/update";
+import { getUpdateStatus, getUpdateInstallation, checkForUpdates, downloadUpdate, cancelDownload, applyUpdate } from "../api/update";
 import { getUpdateOutcome, isInstallingUpdate } from "../utils/updateProgress";
 import { REMINDERS_ENABLED_KEY, REMINDER_WINDOW_KEY, sendTestNotification } from "../hooks/useBillReminders";
 import { readGPayPreference } from '../utils/gpayPreferences';
@@ -1062,21 +1062,6 @@ export default function Settings() {
     });
   };
 
-  const handleSaveFileDirectly = async () => {
-    if (applyingUpdate) return;
-    setApplyingUpdate(true);
-    setUpdateError(null);
-    setUpdateMessage(null);
-    try {
-      await downloadUpdateBinary();
-      setUpdateMessage("Setup downloaded. On the computer hosting Bank Statement Analytics, open the downloaded file, choose Run as administrator, and approve the Windows prompt. After setup finishes, refresh this page to verify the version.");
-    } catch {
-      setUpdateError("Failed to download setup file to browser.");
-    } finally {
-      setApplyingUpdate(false);
-    }
-  };
-
   /* ---- Search ---- */
 
   const q = query.trim().toLowerCase();
@@ -1189,7 +1174,7 @@ export default function Settings() {
 
   const renderBackup = () => <BackupSettings SettingCard={SettingCard} backupError={backupError} backupStatus={backupStatus} downloadingBackup={downloadingBackup} formatBytes={formatBytes} handleDownloadBackup={handleDownloadBackup} handleRestore={handleRestore} isAdmin={isAdmin} restoreFile={restoreFile} restoreInputRef={restoreInputRef} restoreProgress={restoreProgress} restoring={restoring} setBackupError={setBackupError} setRestoreFile={setRestoreFile} />;
 
-  const renderUpdates = () => <UpdateSettings SettingCard={SettingCard} canCheckUpdates={isAdmin} desktopInstallerEnabled={desktopInstallerEnabled} applyingUpdate={applyingUpdate} manualInstallation={manualInstallation} checkingUpdate={checkingUpdate} formatBytes={formatBytes} handleApplyUpdate={handleApplyUpdate} handleCancelDownload={handleCancelDownload} handleCheckUpdate={handleCheckUpdate} handleDownloadUpdate={handleDownloadUpdate} handleSaveFileDirectly={handleSaveFileDirectly} updateError={updateError} updateMessage={updateMessage} updateStatus={updateStatus} />;
+  const renderUpdates = () => <UpdateSettings SettingCard={SettingCard} canCheckUpdates={isAdmin} desktopInstallerEnabled={desktopInstallerEnabled} applyingUpdate={applyingUpdate} manualInstallation={manualInstallation} checkingUpdate={checkingUpdate} formatBytes={formatBytes} handleApplyUpdate={handleApplyUpdate} handleCancelDownload={handleCancelDownload} handleCheckUpdate={handleCheckUpdate} handleDownloadUpdate={handleDownloadUpdate} updateError={updateError} updateMessage={updateMessage} updateStatus={updateStatus} />;
 
   const renderAccounts = () => <AccountSettings onAccountSettingsSaved={handleAccountSettingsSaved} onGpayPanelWidthChange={setGpayPanelWidth} accounts={accounts} autoDraft={autoDraft} autoDrafts={autoDrafts} autoOpen={autoOpen} browse={browse} cardAccounts={cardAccounts} cardDraft={cardDraft} cardDrafts={cardDrafts} editAccountName={editAccountName} editingAccountId={editingAccountId} gpayAutoOpen={gpayAutoOpen} gpayConfig={gpayConfig} gpayDraftPath={gpayDraftPath} gpayMessage={gpayMessage} gpaySweeping={gpaySweeping} gpayUserName={gpayUserName} handleDeleteAccount={handleDeleteAccount} handleImportNow={handleImportNow} handleOpenNamePicker={handleOpenNamePicker} handleSaveAutoImport={handleSaveAutoImport} handleSaveCardSettings={handleSaveCardSettings} handleSaveGPayAutoImport={handleSaveGPayAutoImport} handleSaveGPayUserName={handleSaveGPayUserName} handleSweepGPay={handleSweepGPay} handleToggleAutoImport={handleToggleAutoImport} handleToggleGPayAutoImport={handleToggleGPayAutoImport} handleUpdateAccount={handleUpdateAccount} canEdit={canEdit} canManageServer={canManageServer} loadBrowse={loadBrowse} onlyLinkCreatedByMe={onlyLinkCreatedByMe} openBrowse={openBrowse} openBrowseGPay={openBrowseGPay} openHistory={openHistory} setAutoDraft={setAutoDraft} setAutoOpen={setAutoOpen} setBrowse={setBrowse} setCardDraft={setCardDraft} setCardDrafts={setCardDrafts} setEditAccountName={setEditAccountName} setEditingAccountId={setEditingAccountId} setGpayAutoOpen={setGpayAutoOpen} setGpayConfig={setGpayConfig} setGpayDraftPath={setGpayDraftPath} setGpayMessage={setGpayMessage} setGpayUserName={setGpayUserName} setOnlyLinkCreatedByMe={setOnlyLinkCreatedByMe} setParticipantList={setParticipantList} setSplitDisplayFilter={setSplitDisplayFilter} splitDisplayFilter={splitDisplayFilter} sweeping={sweeping} />;
 
