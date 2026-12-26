@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from 'react-router-dom';
+import { dashboardPages } from '../utils/dashboardPages';
 import { FiSearch, FiArrowRight, FiTag, FiCalendar, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import RequestError from './RequestError';
 import { searchResultPath } from '../utils/searchNavigation';
 import { currencyFormatter as fmt, maskName, isAmountMasked, MASKED_AMOUNT } from '../utils/format';
+import './SearchModal.css';
 
 export default function SearchModal({ isOpen, onClose }) {
   const [query, setQuery] = useState('');
@@ -94,91 +96,45 @@ export default function SearchModal({ isOpen, onClose }) {
   return (
     <div
       className="search-modal-backdrop"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-        backdropFilter: 'blur(4px)',
-        zIndex: 9999,
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'flex-start',
-        padding: '16px',
-        paddingTop: 'min(10vh, 48px)',
-      }}
       onClick={onClose}
+      role="presentation"
     >
       <div
         className="search-modal-box"
-        style={{
-          width: '640px',
-          maxWidth: '100%',
-          maxHeight: 'min(82vh, 680px)',
-          background: 'var(--surface)',
-          borderRadius: '16px',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border-color)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global search"
         onClick={e => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
         <RequestError error={searchError} onRetry={() => setSearchAttempt(value => value + 1)} />
         {/* Search Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--border-color)',
-          gap: '12px',
-        }}>
-          <FiSearch size={20} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+        <div className="search-modal-header">
+          <FiSearch size={19} style={{ color: 'var(--primary)', flexShrink: 0 }} />
           <input
             ref={inputRef}
             type="text"
+            className="search-modal-input"
             placeholder="Search transactions, merchants, amounts, or jump to page..."
             value={query}
             onChange={e => setQuery(e.target.value)}
-            style={{
-              flex: 1,
-              background: 'transparent',
-              border: 'none',
-              outline: 'none',
-              fontSize: '16px',
-              color: 'var(--text-main)',
-              fontFamily: 'inherit',
-            }}
+            aria-label="Search transactions, merchants, and pages"
           />
           {query && (
             <button
+              type="button"
+              className="search-modal-clear"
               onClick={() => setQuery('')}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--text-muted)',
-                padding: '4px',
-              }}
+              aria-label="Clear search"
             >
-              <FiX size={16} />
+              <FiX size={15} />
             </button>
           )}
-          <span style={{
-            fontSize: '11px',
-            background: 'var(--surface-2)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '6px',
-            padding: '2px 6px',
-            color: 'var(--text-muted)',
-            fontWeight: 600,
-          }}>
-            ESC
-          </span>
+          <span className="search-modal-esc">ESC</span>
         </div>
 
         {/* Results Area */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
+        <div className="search-modal-body">
           {loading && (
             <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
               Searching across transactions and merchants...
@@ -186,39 +142,31 @@ export default function SearchModal({ isOpen, onClose }) {
           )}
 
           {!loading && !query && (
-            <div style={{ padding: '16px 12px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px' }}>
-                Quick Jump
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
+            <div style={{ padding: '10px 6px 6px' }}>
+              <div className="search-modal-section-label">Quick Jump</div>
+              <div className="search-quick-grid">
                 {[
                   { label: 'Overview', path: '/' },
                   { label: 'Transactions', path: '/transactions' },
                   { label: 'Trends & Heatmap', path: '/trends' },
+                  { label: 'Insights', path: '/insights' },
+                  { label: 'Merchants', path: '/merchants' },
+                  { label: 'Budgets', path: '/budgets' },
                   { label: 'Goals', path: '/goals' },
                   { label: 'Bills & Subs', path: '/bills' },
                   { label: 'Reports', path: '/reports' },
+                  { label: 'Groups', path: '/group-expenses' },
+                  ...dashboardPages,
                   { label: 'Settings', path: '/settings' },
                 ].map(p => (
                   <button
+                    type="button"
                     key={p.path}
+                    className="search-quick-btn"
                     onClick={() => { onClose(); navigate(p.path); }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 12px',
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: '8px',
-                      color: 'var(--text-main)',
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
                   >
                     <span>{p.label}</span>
-                    <FiArrowRight size={12} style={{ color: 'var(--text-muted)' }} />
+                    <FiArrowRight size={12} style={{ opacity: 0.65, flexShrink: 0 }} />
                   </button>
                 ))}
               </div>
@@ -226,9 +174,9 @@ export default function SearchModal({ isOpen, onClose }) {
           )}
 
           {!loading && !searchError && query && flatItems.length === 0 && (
-            <div style={{ padding: '36px 20px', textAlign: 'center' }}>
-              <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>No results found</p>
-              <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div style={{ padding: '40px 20px', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>No results found</p>
+              <p style={{ margin: '5px 0 0', fontSize: '12.5px', color: 'var(--text-muted)' }}>
                 Try searching for a different merchant, amount, or tag
               </p>
             </div>
@@ -237,33 +185,22 @@ export default function SearchModal({ isOpen, onClose }) {
           {/* Navigation matches */}
           {results.navigation?.length > 0 && (
             <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', padding: '0 8px 6px' }}>
-                Pages
-              </div>
+              <div className="search-modal-section-label">Pages</div>
               {results.navigation.map(nav => {
                 const isSelected = currentIndex === selectedIndex;
                 const thisIdx = currentIndex++;
                 return (
                   <div
                     key={nav.path}
+                    className={`search-result-row${isSelected ? ' is-selected' : ''}`}
                     onClick={() => handleSelect({ type: 'nav', data: nav })}
                     onMouseEnter={() => setSelectedIndex(thisIdx)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      background: isSelected ? 'var(--primary-light)' : 'transparent',
-                      cursor: 'pointer',
-                      transition: 'background 0.15s ease',
-                    }}
                   >
                     <div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: isSelected ? 'var(--primary)' : 'var(--text-main)' }}>
                         {nav.title}
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{nav.description}</div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{nav.description}</div>
                     </div>
                     <FiArrowRight size={14} style={{ color: isSelected ? 'var(--primary)' : 'var(--text-muted)' }} />
                   </div>
@@ -275,31 +212,20 @@ export default function SearchModal({ isOpen, onClose }) {
           {/* Merchant matches */}
           {results.merchants?.length > 0 && (
             <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', padding: '0 8px 6px' }}>
-                Merchants
-              </div>
+              <div className="search-modal-section-label">Merchants</div>
               {results.merchants.map(m => {
                 const isSelected = currentIndex === selectedIndex;
                 const thisIdx = currentIndex++;
                 return (
                   <div
                     key={m.id}
+                    className={`search-result-row${isSelected ? ' is-selected' : ''}`}
                     onClick={() => handleSelect({ type: 'merchant', data: m })}
                     onMouseEnter={() => setSelectedIndex(thisIdx)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      background: isSelected ? 'var(--primary-light)' : 'transparent',
-                      cursor: 'pointer',
-                      transition: 'background 0.15s ease',
-                    }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FiTag size={13} style={{ color: 'var(--primary)' }} />
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <FiTag size={13} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {maskName(m.name)}
                       </span>
                       <span style={{
@@ -309,11 +235,12 @@ export default function SearchModal({ isOpen, onClose }) {
                         border: '1px solid var(--border-subtle)',
                         borderRadius: '12px',
                         color: 'var(--text-muted)',
+                        flexShrink: 0,
                       }}>
                         {m.category}
                       </span>
                     </div>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Filter transactions →</span>
+                    <span style={{ fontSize: '11px', color: isSelected ? 'var(--primary)' : 'var(--text-muted)', whiteSpace: 'nowrap' }}>Filter transactions →</span>
                   </div>
                 );
               })}
@@ -323,7 +250,7 @@ export default function SearchModal({ isOpen, onClose }) {
           {/* Transaction matches */}
           {results.transactions?.length > 0 && (
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', padding: '0 8px 6px' }}>
+              <div className="search-modal-section-label">
                 Transactions ({results.transactions.length})
               </div>
               {results.transactions.map(t => {
@@ -337,19 +264,9 @@ export default function SearchModal({ isOpen, onClose }) {
                 return (
                   <div
                     key={`${t.accountId}-${t.bankReference}-${t.date}`}
+                    className={`search-result-row${isSelected ? ' is-selected' : ''}`}
                     onClick={() => handleSelect({ type: 'tx', data: t })}
                     onMouseEnter={() => setSelectedIndex(thisIdx)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      background: isSelected ? 'var(--primary-light)' : 'transparent',
-                      cursor: 'pointer',
-                      transition: 'background 0.15s ease',
-                      gap: '12px',
-                    }}
                   >
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -365,16 +282,18 @@ export default function SearchModal({ isOpen, onClose }) {
                         </span>
                         <span style={{
                           fontSize: '10px',
-                          padding: '1px 6px',
-                          borderRadius: '10px',
+                          padding: '1px 7px',
+                          borderRadius: '999px',
                           background: 'var(--surface-2)',
+                          border: '1px solid var(--border-subtle)',
                           color: 'var(--text-muted)',
+                          flexShrink: 0,
                         }}>
                           {t.category}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
                           <FiCalendar size={11} /> {dt}
                         </span>
                         {t.narration && (
@@ -387,7 +306,7 @@ export default function SearchModal({ isOpen, onClose }) {
                     <div className="tnum" style={{
                       fontWeight: 800,
                       fontSize: '13px',
-                      color: isCredit ? 'var(--success)' : 'var(--text-main)',
+                      color: isCredit ? 'var(--chart-income)' : 'var(--text-main)',
                       flexShrink: 0,
                     }}>
                       {isCredit ? '+' : '−'}{displayAmt}
@@ -400,19 +319,10 @@ export default function SearchModal({ isOpen, onClose }) {
         </div>
 
         {/* Footer info */}
-        <div className="search-modal-footer" style={{
-          padding: '10px 16px',
-          borderTop: '1px solid var(--border-color)',
-          background: 'var(--surface-2)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          fontSize: '11px',
-          color: 'var(--text-muted)',
-        }}>
+        <div className="search-modal-footer">
           <div style={{ display: 'flex', gap: '14px' }}>
-            <span><kbd style={{ padding: '1px 4px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px' }}>↑</kbd> <kbd style={{ padding: '1px 4px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px' }}>↓</kbd> to navigate</span>
-            <span><kbd style={{ padding: '1px 4px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px' }}>↵</kbd> to select</span>
+            <span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span>
+            <span><kbd>↵</kbd> to select</span>
           </div>
           <span>Tip: Type an amount or merchant</span>
         </div>

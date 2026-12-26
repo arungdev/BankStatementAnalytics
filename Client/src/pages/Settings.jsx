@@ -1378,7 +1378,7 @@ export default function Settings() {
                     <button
                       type="button"
                       className="settings-panel-nav-btn prev"
-                      onClick={() => { setActiveTab(prevSection.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      onClick={() => { setActiveTab(prevSection.id); document.querySelector('.content')?.scrollTo({ top: 0, behavior: 'smooth' }); }}
                     >
                       <span className="settings-nav-btn-hint">Previous Section</span>
                       <span className="settings-nav-btn-label">&larr; {prevSection.label}</span>
@@ -1388,7 +1388,7 @@ export default function Settings() {
                     <button
                       type="button"
                       className="settings-panel-nav-btn next"
-                      onClick={() => { setActiveTab(nextSection.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      onClick={() => { setActiveTab(nextSection.id); document.querySelector('.content')?.scrollTo({ top: 0, behavior: 'smooth' }); }}
                     >
                       <span className="settings-nav-btn-hint">Next Section</span>
                       <span className="settings-nav-btn-label">{nextSection.label} &rarr;</span>

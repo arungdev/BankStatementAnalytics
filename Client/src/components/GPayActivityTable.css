@@ -1,48 +1,374 @@
-.gpay-activity-list { min-width:0; }
-.gpay-activity-scroll { max-height:calc(100vh - 310px); min-height:180px; overflow:auto; border:1px solid var(--border-color,#e2e8f0); border-radius:12px; background:var(--surface,#fff); }
-.gpay-activity-table { width:100%; border-collapse:separate !important; border-spacing:0; table-layout:fixed; min-width:470px !important; }
-.gpay-activity-table.has-bank { min-width:615px !important; }
-.gpay-activity-table th { position:sticky; top:0; z-index:1; background:var(--surface-2,#f4f5fa); padding:14px 16px !important; color:var(--text-muted,#64748b); text-transform:uppercase; font-size:11px; letter-spacing:.04em; text-align:left; }
-.gpay-activity-table th:first-child { width:66px; text-align:center; }
-.gpay-activity-table th:nth-child(3) { width:120px; }
-.gpay-activity-table.has-bank th:nth-child(4) { width:145px; }
-.gpay-activity-bank-state { font-size:12px; color:var(--text-muted,#64748b); }
-.gpay-activity-match-options { border:0; background:transparent; color:var(--primary,#4f46e5); padding:4px 0; text-align:left; cursor:pointer; line-height:1.5; }
-.gpay-activity-match-options small { display:block; color:var(--text-muted,#64748b); }
-.gpay-activity-match-options:focus-visible { outline:2px solid var(--primary,#4f46e5); outline-offset:3px; border-radius:3px; }
-.gpay-activity-table th:last-child { width:105px; text-align:right; }
-.gpay-activity-table th button { border:0; padding:0; border-radius:0; background:transparent; font:inherit; color:inherit; text-transform:inherit; letter-spacing:inherit; display:inline-flex; gap:5px; align-items:center; }
-.gpay-activity-table th[aria-sort="ascending"] button,.gpay-activity-table th[aria-sort="descending"] button { color:var(--primary,#4f46e5); }
-.gpay-activity-table td { padding:10px 16px !important; vertical-align:middle !important; border-bottom:1px solid var(--border-subtle,#e2e8f0); font-size:13px; }
-.gpay-activity-table tr:last-child td { border-bottom:0; }
-.gpay-activity-table tbody tr:hover { background:var(--surface-2,#f4f5fa); }
-.gpay-activity-table tbody tr { cursor:pointer; }
-.gpay-activity-table tbody tr.is-selected { background:var(--primary-light,#eef2ff); }
-.gpay-activity-table tbody tr.is-selected td:first-child { box-shadow:inset 3px 0 var(--primary,#4f46e5); }
-.gpay-activity-table .gpay-activity-detail-link { display:block; max-width:100%; border:0; padding:0; background:transparent; color:var(--text-main); font:inherit; font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; cursor:pointer; }
-.gpay-activity-date { text-align:center !important; font-variant-numeric:tabular-nums; }
-.gpay-activity-date strong { display:block; font-size:17px; }
-.gpay-activity-date small { text-transform:uppercase; font-size:10px; margin-top:2px !important; }
-.gpay-activity-merchant { display:flex; gap:12px; align-items:center; min-width:0; }
-.gpay-activity-merchant > :first-child { flex-shrink:0; }
-.gpay-activity-merchant > div:last-child { min-width:0; }
-.gpay-activity-merchant strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
-.gpay-activity-meta { display:flex; align-items:center; gap:6px; margin-top:4px; font-size:11px; color:var(--text-muted,#64748b); min-width:0; }
-.gpay-activity-meta > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.gpay-activity-account { flex-shrink:0; padding:1px 5px; border:1px solid var(--border-subtle,#e2e8f0); border-radius:5px; font-size:10px; background:var(--surface-2,#f4f5fa); }
-.gpay-activity-status { display:inline-block; border-radius:20px; padding:3px 7px; background:var(--surface-2,#f4f5fa); font-size:11px; font-weight:600; }
-.gpay-activity-status.is-complete { color:var(--success,#059669); }
-.gpay-activity-status.is-failed { color:var(--danger,#dc2626); }
-.gpay-activity-status.is-complete,.gpay-activity-status.is-failed { background:color-mix(in srgb,currentColor 9%,transparent); }
-.gpay-activity-table td small { font-size:11px; }
-.gpay-activity-table td button { white-space:nowrap; font-size:12px; margin:0; }
-.gpay-activity-table .gpay-activity-amount { text-align:right; font-weight:750; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.gpay-activity-amount.is-credit { color:var(--success,#059669); }
-.gpay-activity-amount.is-debit { color:var(--danger,#dc2626); }
-.gpay-activity-table .gpay-activity-empty { text-align:center; padding:32px !important; color:var(--text-muted,#64748b); }
-.gpay-activity-scroll:focus-visible { outline:2px solid var(--primary,#4f46e5); outline-offset:3px; }
-@media(max-width:640px) {
-  .gpay-activity-scroll { max-height:65vh; }
-  .gpay-activity-table th,.gpay-activity-table td { padding-inline:9px !important; }
-  .gpay-activity-merchant { gap:7px; }
+/* GPay Activity Table — crisp calendar badges, semantic pills & integrated pagination */
+
+.gpay-activity-list {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.gpay-activity-scroll {
+  max-height: calc(100vh - 280px);
+  min-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.gpay-activity-table {
+  width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  table-layout: fixed;
+  min-width: 520px !important;
+}
+
+.gpay-activity-table.has-bank {
+  min-width: 680px !important;
+}
+
+.gpay-activity-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
+  padding: 12px 16px !important;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.gpay-activity-table th:first-child {
+  width: 82px;
+  text-align: center;
+}
+
+.gpay-activity-table th:nth-child(3) {
+  width: 138px;
+}
+
+.gpay-activity-table.has-bank th:nth-child(4) {
+  width: 165px;
+}
+
+.gpay-activity-table th:last-child {
+  width: 122px;
+  text-align: right;
+}
+
+.gpay-activity-table th button {
+  border: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.gpay-activity-table th button:hover {
+  color: var(--text-main);
+}
+
+.gpay-activity-table th[aria-sort="ascending"] button,
+.gpay-activity-table th[aria-sort="descending"] button {
+  color: var(--primary);
+}
+
+.gpay-activity-table td {
+  padding: 12px 16px !important;
+  vertical-align: middle !important;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+
+.gpay-activity-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.gpay-activity-table tbody tr {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.gpay-activity-table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.gpay-activity-table tbody tr.is-selected td {
+  background: var(--primary-light);
+}
+
+.gpay-activity-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+/* Compact rounded calendar date badge */
+.gpay-activity-date {
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpay-date-badge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  line-height: 1.1;
+}
+
+.gpay-date-badge strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.gpay-date-badge small {
+  display: block;
+  text-transform: uppercase;
+  font-size: 9.5px !important;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-top: 2px !important;
+  letter-spacing: 0.03em;
+}
+
+/* Merchant cell */
+.gpay-activity-merchant {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.gpay-activity-merchant > :first-child {
+  flex-shrink: 0;
+  border-radius: 10px !important;
+}
+
+.gpay-activity-merchant > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.gpay-activity-table .gpay-activity-detail-link {
+  display: block;
+  max-width: 100%;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gpay-activity-table tbody tr:hover .gpay-activity-detail-link {
+  color: var(--primary);
+}
+
+.gpay-activity-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.gpay-activity-meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.gpay-activity-account {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+/* Status pill with dot */
+.gpay-activity-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: var(--gray-100);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gpay-activity-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.gpay-activity-status.is-complete {
+  color: var(--chart-income);
+  background: var(--success-light);
+}
+
+.gpay-activity-status.is-failed {
+  color: var(--chart-spend);
+  background: var(--danger-light);
+}
+
+.gpay-activity-status.is-pending {
+  color: var(--warning);
+  background: var(--warning-light);
+}
+
+/* Bank match column pills */
+.gpay-activity-bank-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.gpay-activity-bank-state.is-awaiting {
+  background: var(--warning-light);
+  color: var(--warning);
+  border-color: transparent;
+}
+
+.gpay-activity-match-options {
+  border: 1px solid rgba(99, 102, 241, 0.28) !important;
+  border-radius: 8px !important;
+  background: var(--primary-light) !important;
+  color: var(--primary) !important;
+  padding: 5px 9px !important;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.3;
+  font-size: 11.5px !important;
+  font-weight: 600;
+}
+
+.gpay-activity-match-options small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-top: 1px !important;
+}
+
+.gpay-activity-table td .btn--outline {
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(99, 102, 241, 0.35) !important;
+  background: var(--primary-light) !important;
+  color: var(--primary) !important;
+  font-size: 11.5px !important;
+  font-weight: 600;
+}
+
+.gpay-activity-table td .btn--outline:hover {
+  background: var(--primary) !important;
+  color: #ffffff !important;
+}
+
+.gpay-activity-table td small {
+  font-size: 11px;
+}
+
+.gpay-activity-table td button {
+  white-space: nowrap;
+  font-size: 12px;
+  margin: 0;
+}
+
+.gpay-activity-table .gpay-activity-amount {
+  text-align: right;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gpay-activity-amount.is-credit {
+  color: var(--chart-income);
+}
+
+.gpay-activity-amount.is-debit {
+  color: var(--chart-spend);
+}
+
+.gpay-activity-table .gpay-activity-empty {
+  text-align: center;
+  padding: 40px 20px !important;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.gpay-activity-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Integrated Pagination Bar Polish */
+.gpay-activity-list .pagination-bar {
+  padding: 12px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 640px) {
+  .gpay-activity-scroll {
+    max-height: 65vh;
+  }
+  .gpay-activity-table th,
+  .gpay-activity-table td {
+    padding-inline: 10px !important;
+  }
+  .gpay-activity-merchant {
+    gap: 8px;
+  }
 }

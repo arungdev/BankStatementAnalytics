@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { FiDownload, FiSearch, FiSliders, FiX } from 'react-icons/fi';
+import { FiDownload, FiGift, FiRepeat, FiSearch, FiShoppingBag, FiSliders, FiTag, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import { currencyFormatter, maskName, formatDate } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
@@ -209,12 +209,12 @@ export default function GPayTakeoutReview({ onRefresh, onTransaction, onPanelWid
     setSelectedRecord(null);
     onTransaction?.({ ...bankKey(bank), expenseTitle: candidate ? 'Possible GPay bank match — not linked' : 'GPay payment' });
   };
-  const tabs = [['activities', 'Payment history'], ['orders', 'Digital orders'], ['rewards', 'Cashback'], ['vouchers', 'Vouchers']];
+  const tabs = [['activities', 'Payment history', FiRepeat], ['orders', 'Digital orders', FiShoppingBag], ['rewards', 'Cashback', FiGift], ['vouchers', 'Vouchers', FiTag]];
   const rows = data ? pagedSection ? data[tab] || [] : filtered(tab === 'history' ? data.decisions || [] : tab === 'repairs' ? data.repairs || [] : tab === 'settlements' ? (data.settlements || []).filter(m => settlementFilter === 'all' || m.eligibleFlow && (settlementFilter === 'history' ? !m.active : m.active) && (settlementFilter === 'to_collect' ? m.direction === 'To collect' : settlementFilter === 'owed' ? m.direction === 'Owed by me' : true)) : data[tab] || []) : [];
   return <section className="gpay-review" aria-label="Google Pay source and reconciliation">
     <header className="gpay-review-heading"><h2>GPay Activity</h2><button className="btn btn--outline gpay-review-export" disabled={!data || busy} onClick={exportReport}><FiDownload aria-hidden="true" /> Export all records</button></header>
     {error && <div role="alert" className="gpay-review-error">{error}<button onClick={() => { setError(''); reload().catch(e => setError(message(e))); }}>Retry</button></div>}
-    <nav className="gpay-review-tabs" aria-label="Takeout review sections">{tabs.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => changeTab(key)}>{label}</button>)}</nav>
+    <nav className="gpay-review-tabs" aria-label="Takeout review sections">{tabs.map(([key, label, Icon]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => changeTab(key)}><Icon size={14} aria-hidden="true" />{label}</button>)}</nav>
     {loadingRecords && !data && <p role="status">Loading source records…</p>}
     {data && <>
       {pagedSection ? <ActivityFilters key={viewId} tab={tab} filters={filters} search={search}

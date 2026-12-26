@@ -12,6 +12,12 @@ public class GPayEvidenceApiController : TenantControllerBase
     private readonly GPayEvidenceService _service;
     public GPayEvidenceApiController(GPayEvidenceService service) => _service=service;
     [HttpGet] public async Task<IActionResult> Get() => Ok(await _service.Workspace(CurrentUserId));
+    [HttpGet("activity-days")]
+    public async Task<IActionResult> ActivityDays(string profileId = "all")
+    {
+        using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
+        return Ok(await GPayEvidenceService.ReadPaymentDays(session, CurrentUserId, profileId));
+    }
     [HttpGet("records")]
     public async Task<IActionResult> Records(string section = "activities", int page = 0, int pageSize = 20,
         string profileId = "all", string search = "", string sort = "date", string direction = "desc",

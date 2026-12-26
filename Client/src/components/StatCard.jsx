@@ -1,22 +1,82 @@
 /**
- * StatCard — branded KPI tile used across Overview / Trends / Insights /
- * Budgets / Investments. The tile stays dark in both themes (a deliberate
- * brand element); its surface comes from the --stat-tile-* tokens so the
- * dark theme can add a border and adjust the gradient.
+ * StatCard — unified KPI tile used across Overview, Trends, Insights, Reports,
+ * Budgets, Goals, Bills, Investments, Merchants, and Transfers.
+ *
+ * The first card in a stat row renders as the branded dark-indigo hero tile
+ * while sibling cards render as clean elevated surface tiles with semantic
+ * top accent borders (income/emerald, spend/coral, warn/amber, primary/indigo)
+ * and theme-aware contrast in both light and dark modes.
  */
 
-export default function StatCard({ label, value, sub, accent, valueColor, onClick, active = false, title }) {
-  // Full INR amounts (e.g. "-₹10,04,845.65") can outgrow the tile at narrow
-  // widths; step the font down by length so the value never clips or wraps.
-  const len = String(value ?? '').length;
-  const valueSize = len >= 16 ? '15px' : len >= 14 ? '17px' : len >= 11 ? '19px' : '22px';
+function resolveTone(valueColor, accent) {
+  const raw = String(valueColor || accent || '').toLowerCase();
+  if (!raw) return 'primary';
+  if (
+    raw.includes('income') ||
+    raw.includes('success') ||
+    raw.includes('34d399') ||
+    raw.includes('10b981') ||
+    raw.includes('059669') ||
+    raw.includes('86efac') ||
+    raw.includes('4ade80') ||
+    raw.includes('12a594') ||
+    raw.includes('16a34a') ||
+    raw.includes('15803d') ||
+    raw.includes('green')
+  ) {
+    return 'income';
+  }
+  if (
+    raw.includes('spend') ||
+    raw.includes('danger') ||
+    raw.includes('f87171') ||
+    raw.includes('ef4444') ||
+    raw.includes('dc2626') ||
+    raw.includes('fda4af') ||
+    raw.includes('e5484d') ||
+    raw.includes('b91c1c') ||
+    raw.includes('red')
+  ) {
+    return 'spend';
+  }
+  if (
+    raw.includes('warn') ||
+    raw.includes('amber') ||
+    raw.includes('fbbf24') ||
+    raw.includes('f59e0b') ||
+    raw.includes('d97706') ||
+    raw.includes('b45309') ||
+    raw.includes('facc15')
+  ) {
+    return 'warn';
+  }
+  return 'primary';
+}
 
-  // Clickable tiles (drill-downs) get a button role, a pointer, and a ring while
-  // their panel is open; plain tiles render exactly as before.
+export default function StatCard({ label, value, sub, accent, valueColor, onClick, active = false, title }) {
+  // Full INR amounts (e.g. "-₹10,04,845.65") can outgrow narrow tiles; step
+  // the font down by length so the value never clips awkwardly.
+  const len = String(value ?? '').length;
+  const sizeClass =
+    len >= 16 ? 'stat-card-value--xs'
+    : len >= 14 ? 'stat-card-value--sm'
+    : len >= 11 ? 'stat-card-value--md'
+    : '';
+
   const clickable = typeof onClick === 'function';
+  const tone = resolveTone(valueColor, accent);
+  const subIsSemantic = Boolean(accent && tone !== 'primary');
+
+  const className = [
+    'stat-card',
+    `stat-card--${tone}`,
+    clickable ? 'is-clickable' : '',
+    active ? 'is-active' : '',
+  ].filter(Boolean).join(' ');
+
   return (
     <div
-      className={clickable ? 'stat-card is-clickable' : 'stat-card'}
+      className={className}
       onClick={onClick}
       onKeyDown={clickable ? (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); }
@@ -25,27 +85,16 @@ export default function StatCard({ label, value, sub, accent, valueColor, onClic
       tabIndex={clickable ? 0 : undefined}
       title={title}
       aria-pressed={clickable ? active : undefined}
-      style={{
-      background: 'var(--stat-tile-bg)',
-      border: '1px solid var(--stat-tile-border)',
-      borderRadius: '14px',
-      padding: '20px 24px',
-      // flex/min-width live on the .stat-card class (index.css) rather than here,
-      // so a page laying tiles out in a grid can override the flex-row floor —
-      // an inline style would win over any stylesheet rule.
-      boxShadow: active
-        ? '0 4px 20px rgba(79,70,229,0.15), 0 0 0 2px var(--primary)'
-        : '0 4px 20px rgba(79,70,229,0.15)',
-      cursor: clickable ? 'pointer' : undefined,
-      transition: 'transform 0.12s ease, box-shadow 0.12s ease',
-    }}>
-      <p className="stat-card-label" style={{ margin: 0, fontSize: '11px', fontWeight: 700, color: 'var(--stat-tile-label)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-        {label}
-      </p>
-      <p className="stat-card-value" style={{ margin: '8px 0 4px', fontSize: valueSize, fontWeight: 800, color: valueColor || 'var(--stat-tile-value)', letterSpacing: '-0.5px', whiteSpace: 'nowrap' }}>
+    >
+      <p className="stat-card-label">{label}</p>
+      <p className={`stat-card-value${sizeClass ? ` ${sizeClass}` : ''}${valueColor ? ' has-tone' : ''}`}>
         {value}
       </p>
-      {sub && <p className="stat-card-sub" style={{ margin: 0, fontSize: '12px', color: accent || '#94a3b8' }}>{sub}</p>}
+      {sub && (
+        <p className={`stat-card-sub${subIsSemantic ? ' has-tone' : ''}`}>
+          {sub}
+        </p>
+      )}
     </div>
   );
 }

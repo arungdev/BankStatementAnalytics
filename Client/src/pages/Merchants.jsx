@@ -812,21 +812,25 @@ export default function Merchants() {
   const fmtMY = (d) => (d ? d.toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : "—");
 
   return (
-    <div style={{ marginRight: selectedMerchantId && (typeof window !== 'undefined' && window.innerWidth > 1024) ? sidebarWidth : 0, transition: 'margin-right 0.2s ease' }}>
+    <div className="mrc-page-shell" style={{ marginRight: selectedMerchantId && (typeof window !== 'undefined' && window.innerWidth > 1024) ? sidebarWidth : 0, transition: 'margin-right 0.2s ease' }}>
       <RequestError error={loadError} onRetry={retry} />
       <style>{`
+        .mrc-page-shell {
+          container-type: inline-size;
+          container-name: mrc-page;
+        }
         .mrc-row {
           display: grid;
-          grid-template-columns: ${canEdit ? '36px ' : ''}minmax(240px, 2fr) minmax(180px, 1.2fr) minmax(100px, 0.8fr) 96px 110px 20px;
+          grid-template-columns: ${canEdit ? '32px ' : ''}minmax(170px, 2fr) minmax(140px, 1.15fr) minmax(72px, 0.65fr) 68px 88px 18px;
           align-items: center;
-          gap: 16px;
-          padding: 14px 20px;
+          gap: 12px;
+          padding: 13px 16px;
           border-bottom: 1px solid ${T.borderSub};
           border-left: 3px solid transparent;
           cursor: pointer;
           transition: background 0.12s, border-left-color 0.12s;
         }
-        .mrc-row:hover { background: ${T.bg}; }
+        .mrc-row:hover { background: var(--surface-2); }
         .mrc-row.selected {
           background: ${T.indigoDim};
           border-left-color: ${T.indigo};
@@ -846,19 +850,19 @@ export default function Merchants() {
         }
         .mrc-head {
           display: grid;
-          grid-template-columns: ${canEdit ? '36px ' : ''}minmax(240px, 2fr) minmax(180px, 1.2fr) minmax(100px, 0.8fr) 96px 110px 20px;
-          gap: 16px;
-          padding: 12px 20px;
+          grid-template-columns: ${canEdit ? '32px ' : ''}minmax(170px, 2fr) minmax(140px, 1.15fr) minmax(72px, 0.65fr) 68px 88px 18px;
+          gap: 12px;
+          padding: 12px 16px;
           font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
-          text-transform: uppercase; color: ${T.faint};
+          text-transform: uppercase; color: ${T.muted};
           border-bottom: 1px solid ${T.border};
-          background: ${T.bg};
+          background: var(--surface-2);
         }
         .mrc-sort {
           display: inline-flex; align-items: center; gap: 4px;
           background: none; border: none; padding: 0; cursor: pointer;
           font: inherit; color: inherit; letter-spacing: inherit;
-          text-transform: inherit;
+          text-transform: inherit; white-space: nowrap;
         }
         .mrc-sort:hover { color: ${T.text}; }
         .mrc-sort.active { color: ${T.indigo}; }
@@ -950,13 +954,28 @@ export default function Merchants() {
         .mrc-stat:focus-visible { outline: 2px solid ${T.indigo}; outline-offset: 2px; }
         .mrc-stat-row {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 12px;
           margin-bottom: 20px;
         }
+        @container mrc-page (max-width: 780px) {
+          .mrc-stat-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .mrc-row, .mrc-head {
+            grid-template-columns: ${canEdit ? '32px ' : ''}minmax(140px, 1.8fr) minmax(120px, 1.1fr) 60px 80px 18px;
+          }
+          .mrc-col-meta { display: none; }
+        }
+        @container mrc-page (max-width: 560px) {
+          .mrc-row, .mrc-head {
+            grid-template-columns: ${canEdit ? '32px ' : ''}minmax(0, 1fr) 84px 18px;
+          }
+          .mrc-col-cat, .mrc-col-meta, .mrc-col-count { display: none; }
+        }
         @media (max-width: 1024px) {
           .mrc-stat-row {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
         @media (max-width: 440px) {

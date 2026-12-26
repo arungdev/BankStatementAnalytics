@@ -26,6 +26,37 @@ void Check(bool condition, string name) {
     if (!condition) throw new Exception(name);
     checks++; Console.WriteLine($"PASS: {name}");
 }
+// Exercise both IOB import formats, including the date and TRF columns in TXT.
+var iobNarrations = new[]
+{
+    (Description: "HDFCR52026110783342670-ARUN GANES-//OP", Name: "ARUN GANES",
+        Mode: "RTGS", Bank: "HDFC", Reference: "HDFCR52026110783342670", Credit: true),
+    (Description: "TO ARUN RTGS-HDFC-", Name: "ARUN",
+        Mode: "RTGS", Bank: "HDFC", Reference: "", Credit: false),
+    (Description: "ANNIE JE/Gift", Name: "ANNIE JE",
+        Mode: "OTHER", Bank: "", Reference: "", Credit: false),
+};
+foreach (var example in iobNarrations)
+{
+    var pdfParser = new IobPdfParser();
+    string PdfRow(string narration) => string.Join(PdfStatementReader.CellSeparator, "07/11/2026", "07/11/2026", "",
+        narration, "TRF", example.Credit ? "" : "2.00", example.Credit ? "2.00" : "", "555.00");
+    var pdf = pdfParser.Parse(PdfRow(example.Description), 18).Single();
+    var legacy = pdfParser.Parse(PdfRow("Unrecognized narration"), 18).Single();
+    var prefix = "07/11/2026  07/11/2026  " + example.Description + "  TRF";
+    var txtRow = prefix.PadRight(example.Credit ? 155 : 130) + "2.00   555.00";
+    var txt = ((IBankParser)new OpTransactionParser()).Parse(txtRow, 18).Single();
+
+    foreach (var transaction in new[] { pdf, txt })
+    {
+        Check(transaction.PendingCounterPartyName == example.Name && transaction.Mode == example.Mode &&
+            transaction.BankCode == example.Bank && transaction.CustomerReference == example.Reference &&
+            transaction.TransactionType == (example.Credit ? "CR" : "DR") &&
+            transaction.BankReference == legacy.BankReference,
+            $"IOB parses {example.Description} and preserves its import identity");
+    }
+}
+
 var scratch = Path.Combine(Path.GetTempPath(), "bsa-regression-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(scratch);
 var postgres = Environment.GetEnvironmentVariable("BSA_TEST_POSTGRES");
@@ -108,6 +139,35 @@ using (var session = DbHelper.GetSession()) using (var transaction = session.Beg
     session.Save(new Category { OwnerUserId = 101, Name = "AI test category" });
     transaction.Commit();
 }
+
+// HDFC retains closure evidence in the original narration, even for generic credits.
+var rdAccount = new Account { OwnerUserId = 303, BankName = Bank.HDFC, AccountNumber = "synthetic-rd", AccountHolderName = "Synthetic" };
+using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction()) {
+    session.Save(rdAccount);
+    transaction.Commit();
+}
+const string rdRows =
+    "03/09/26,700000012222- RD INSTALLMENT-SEP 2026,03/09/26,3000.00,,RD1,27000.00\n" +
+    "03/10/26,700000012222- RD INSTALLMENT-OCT 2026,03/10/26,3000.00,,RD2,24000.00\n" +
+    "04/10/26,RD THROUGH MOBILE-800000002222,04/10/26,1500.00,,RD3,22500.00\n" +
+    "05/10/26,RD INTEREST PAID-800000002222,05/10/26,,45.00,RD4,22545.00\n" +
+    "06/10/26,RD CLOSURE REVERSAL-800000002222,06/10/26,,75.00,RD5,22620.00\n" +
+    "07/10/26,RD CLOSURE THROUGH NET BANKING - 0012222,07/10/26,,6050.00,RD6,28670.00\n";
+var rdImport = await importer.ImportAsync(rdAccount, Encoding.UTF8.GetBytes(header + rdRows), "rd-closure.txt", null, false);
+Check(rdImport.NewCount == 6, "HDFC imports the RD closure and installment narrations");
+var depositService = new DepositService();
+var rdSummary = depositService.GetSummary(303, [rdAccount.Id]);
+var closedRd = rdSummary.RecurringDeposits.Single(r => r.MatchKey == "700000012222");
+var activeRd = rdSummary.RecurringDeposits.Single(r => r.MatchKey == "800000002222");
+Check(closedRd.IsClosed && closedRd.ClosedOn == new DateTime(2026, 10, 7) &&
+    closedRd.NextInstallmentDate == null && closedRd.InstallmentsPaid == 2 && closedRd.TotalInvested == 6000m,
+    "matched premature closure ends RD projections and preserves installments");
+Check(!activeRd.IsClosed && activeRd.NextInstallmentDate.HasValue && rdSummary.MonthlyRdCommitment == 1500m,
+    "same suffix, interest and a reversal leave the other RD active");
+var rdHistory = depositService.GetTransactions(303, "RD", closedRd.MatchKey, [rdAccount.Id]);
+Check(rdHistory.Count == 3 && rdHistory[0].IsCredit && rdHistory[0].BankReference == "RD6",
+    "RD history includes the matched closure credit");
+
 var aiSettings = new TransactionAiSettings(Path.Combine(scratch, "ai"), new EphemeralDataProtectionProvider(), "regression-ai");
 await aiSettings.SaveAsync("local-101", new("regression", "synthetic", "synthetic-key"), default);
 var aiController = new TransactionAiApiController([new RegressionAiProvider()], aiSettings) {
@@ -213,24 +273,29 @@ Check(continued is OkObjectResult { Value: AssistantThread { Messages.Count: 16 
 Check(await assistant.Rename(savedThread.Id, new("My cash flow"), default)
     is OkObjectResult { Value: AssistantThread { Title: "My cash flow" } },
     "assistant renames a saved conversation");
-var peakDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-2);
+var peakMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
+// The import fixture uses days 1–3. Keep both test debits on a distinct day inside the 90-day window.
+var peakDate = peakMonth.AddDays(14);
 var peakDebit = new BankTransaction { AccountId = account.Id, BankReference = "AI-PEAK", BankType = "HDFC",
     TransactionDate = peakDate, Debit = 78000, CategoryOverride = "Peak test spending" };
+var sameDayDebit = new BankTransaction { AccountId = account.Id, BankReference = "AI-SAME-DAY", BankType = "HDFC",
+    TransactionDate = peakDate.AddHours(12), Debit = 100, CategoryOverride = "Other test spending" };
 using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
 {
     session.Save(peakDebit);
+    session.Save(sameDayDebit);
     transaction.Commit();
 }
 var drivers = await SendWithPreview(new(savedThread.Id, "What drove spending?", true, account.Id,
     "category", ComparePeakSpending: true));
 Check(drivers is OkObjectResult { Value: AssistantThread driversThread }
     && driversThread.Messages[^1].Spending is { } driverData
-    && driverData.Start == peakDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+    && driverData.Start == peakMonth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
     && driverData.Rows.Any(row => row.Label == "Peak test spending" && row.Debit == 78000),
     "assistant attaches category drivers for the actual high-spending month");
 var dailyResult = await SendWithPreview(new(savedThread.Id, "Which day did I spend most?", false, account.Id, SummaryKind: "dailySpending"));
 Check(dailyResult is OkObjectResult { Value: AssistantThread dailyThread }
-    && dailyThread.Messages[^1].Summary?.Metrics[0] is { Value: 78000 } peak
+    && dailyThread.Messages[^1].Summary?.Metrics[0] is { Value: 78100 } peak
     && peak.Label == peakDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
     "assistant ranks spending by actual transaction date");
 var paymentMerchant = new Merchant { OwnerUserId = 101, Name = "Assistant Produce" };
@@ -262,6 +327,7 @@ using (var session = DbHelper.GetSession()) using (var transaction = session.Beg
 using (var session = DbHelper.GetSession()) using (var transaction = session.BeginTransaction())
 {
     session.Delete(peakDebit);
+    session.Delete(sameDayDebit);
     transaction.Commit();
 }
 foreach (var group in new[] { "category", "merchant" })

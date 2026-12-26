@@ -4,17 +4,17 @@ import RequestError from '../components/RequestError';
 import SplitGroupChat from "../components/splits/SplitGroupChat";
 import PaginatedTable from '../components/PaginatedTable';
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
-import { FiPlus, FiCheck, FiX, FiUsers, FiAlertCircle, FiTrash2, FiLink, FiScissors, FiSearch, FiUserPlus, FiCheckCircle, FiUploadCloud, FiDownload, FiRefreshCw, FiChevronRight } from "react-icons/fi";
+import { useLocation, useOutletContext } from 'react-router-dom';
+import { FiPlus, FiCheck, FiX, FiUsers, FiAlertCircle, FiTrash2, FiLink, FiScissors, FiSearch, FiUserPlus, FiCheckCircle, FiUploadCloud, FiDownload, FiRefreshCw, FiChevronRight, FiLayers, FiArrowDownLeft, FiArrowUpRight, FiSmartphone } from "react-icons/fi";
 import api from '../api/client';
-import { currencyFormatter, maskName } from '../utils/format';
+import { currencyFormatter, currencyFormatterFull, maskName } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 import { DriveImportHistory, DriveUploadChoice } from '../components/GoogleDriveUpload';
 import { queueDriveUpload, useDriveConnection } from '../hooks/useDriveConnection';
 import { canEditWorkspace } from '../utils/workspacePermissions';
 import { Modal, Drawer, useAuth } from "@common/client";
-import StatCard from '../components/StatCard';
 import GPayGroupList from '../components/GPayGroupList';
+import GroupExpenseDashboard from '../components/GroupExpenseDashboard';
 import GPayTakeoutReview from '../components/GPayTakeoutReview';
 import LinkedTransactionDrawer from '../components/LinkedTransactionDrawer';
 import './Splits.css';
@@ -59,7 +59,8 @@ const formatChatDate = (d) => {
   return `${dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${timeStr}`;
 };
 
-export default function Splits() {
+export default function Splits({ dashboardOnly = false }) {
+  const { setPageHeader } = useOutletContext();
   usePrivacy();
   const location = useLocation();
   const { role } = useAuth();
@@ -75,8 +76,8 @@ export default function Splits() {
     () => browserStorage.getItem('bsp_gpay_split_filter') || 'all'
   );
 
-  // Navigation tab: 'billGroups' (GPay Style), 'splits' (All Confirmed Splits), 'suggestions' (Auto-detected)
-  const [activeTab, setActiveTab] = usePagePreference('splits', 'tab', 'billGroups', { scope: 'workspace', validate: oneOf('billGroups', 'splits', 'suggestions', 'evidence') });
+  const [splitsTab, setActiveTab] = usePagePreference('splits', 'tab', 'billGroups', { scope: 'workspace', validate: oneOf('billGroups', 'splits', 'suggestions', 'evidence') });
+  const activeTab = dashboardOnly ? 'dashboard' : splitsTab;
 
   // GPay Group Chat state
   const [selectedBillGroupId, setSelectedBillGroupId] = useState(null);
@@ -87,6 +88,14 @@ export default function Splits() {
 
   const canImportFromServer = useDeploymentFeature('hostFiles');
   const loadSplits = useCallback(async signal => {
+    if (dashboardOnly) {
+      const [groups, profiles] = await Promise.all([
+        api.get('/split-groups/bill-groups', { signal }), api.get('/split-groups/gpay-profiles', { signal }),
+      ]);
+      const allBillGroups = groups.data || [];
+      return { allBillGroups, allGroups: allBillGroups.flatMap(group => group.splits || []),
+        gpayProfiles: profiles.data || [], suggestions: [], participantSuggestions: [], takeoutStatus: null };
+    }
     const responses = await Promise.all([
       api.get('/split-groups/bill-groups', { signal }), api.get('/split-groups/suggestions', { signal }),
       api.get('/split-groups', { signal }), api.get('/split-groups/participants/suggest', { signal }),
@@ -96,7 +105,7 @@ export default function Splits() {
     return { allBillGroups: responses[0].data || [], suggestions: responses[1].data || [],
       allGroups: responses[2].data || [], participantSuggestions: responses[3].data || [],
       gpayProfiles: responses[4].data || [], takeoutStatus: responses[5]?.data };
-  }, [canImportFromServer]);
+  }, [canImportFromServer, dashboardOnly]);
   const { data: splitData, loading, error: loadError, retry: loadData } = useAsyncResource(loadSplits,
     { allBillGroups: [], suggestions: [], allGroups: [], participantSuggestions: [], gpayProfiles: [], takeoutStatus: null });
   const { allBillGroups, suggestions, allGroups, participantSuggestions, gpayProfiles, takeoutStatus } = splitData;
@@ -234,7 +243,13 @@ export default function Splits() {
 
   // Open the same expense details from Overview, Reports, or a bank transaction.
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('splitId');
+    const params = new URLSearchParams(location.search);
+    const id = params.get('splitId');
+    if (!id && params.get('view') === 'gpay') {
+      setActiveTab('evidence');
+      setGpayProfileId(params.get('profileId') || 'all');
+      return;
+    }
     if (!id || !/^[1-9]\d*$/.test(id)) return;
     let active = true;
     getSplitGroupById(id).then(res => {
@@ -803,93 +818,173 @@ export default function Splits() {
       <RequestError error={loadError} onRetry={loadData} />
       {loading && <div role="status">Loading shared expenses…</div>}
 
-      {/* Header & Top Actions */}
-      <div className="splits-page-header">
-        <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FiUsers style={{ color: 'var(--primary, #3b82f6)' }} />
-            Bill Splits & GPay Groups
-          </h1>
-          <p style={{ color: 'var(--text-muted, #666)', fontSize: '14px', margin: '4px 0 0' }}>
-            Track shared expenses, collect repayments, and see what you owe.
-          </p>
+      {/* Compact Actions Toolbar (avoids repeating the sticky header title) */}
+      {!dashboardOnly && <div className="splits-toolbar-row">
+        <div className="splits-toolbar-meta">
+          {gpayProfiles.length > 1 ? (
+            <label className="splits-profile-filter">GPay profile<select value={gpayProfileId} onChange={event => { setGpayProfileId(event.target.value); setSplitFilter(readGPayPreference('split_filter', event.target.value, 'all')); setSelectedBillGroupId(null); setSelectedSplitDetail(null); setLinkedTransaction(null); }}><option value="all">All profiles &amp; custom splits</option>{gpayProfiles.map(profile => <option key={profile.id} value={profile.id}>{maskName(profile.name)}</option>)}<option value="custom">Custom splits only</option></select></label>
+          ) : (
+            <span className="splits-toolbar-hint">Track shared expenses, collect repayments, and review GPay activity.</span>
+          )}
         </div>
         <div className="splits-page-actions">
-          {drive.enabled && <button type="button" className="btn btn--outline" onClick={() => {
+          {drive.enabled && <button type="button" className="btn splits-btn-outline" onClick={() => {
             setImportError(null);
             setImportResult(null);
             setDriveQueued(false);
             setSelectedFile(null);
             setImportModalOpen(true);
           }}>
-            <FiUploadCloud size={16} /> Import Google Pay
+            <FiUploadCloud size={15} /> Import Google Pay
           </button>}
 
           <button
-            className="btn btn--outline"
+            type="button"
+            className="btn splits-btn-outline"
             onClick={() => openCreateModal()}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '8px', fontSize: '13px' }}
           >
             <FiPlus size={15} /> New Split
           </button>
           <button
-            className="btn btn--primary"
+            type="button"
+            className="btn primary splits-btn-primary"
             onClick={openCreateBillGroupModal}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 600 }}
           >
-            <FiUserPlus size={16} /> New Custom Group
+            <FiUserPlus size={15} /> New Custom Group
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* KPI Stat Cards */}
       {splitLinkError?.key === location.key && <div role="alert" className="shared-bills-summary"><p>{splitLinkError.message}</p><button className="btn btn--outline" onClick={() => setSplitLinkAttempt(value => value + 1)}>Retry opening expense</button></div>}
-      {gpayProfiles.length > 1 && <label className="splits-profile-filter">GPay profile<select value={gpayProfileId} onChange={event => { setGpayProfileId(event.target.value); setSplitFilter(readGPayPreference('split_filter', event.target.value, 'all')); setSelectedBillGroupId(null); setSelectedSplitDetail(null); setLinkedTransaction(null); }}><option value="all">All profiles &amp; custom splits</option>{gpayProfiles.map(profile => <option key={profile.id} value={profile.id}>{maskName(profile.name)}</option>)}<option value="custom">Custom splits only</option></select></label>}
-      <div className="splits-summary">
-        <StatCard
-          label="Total Bill Volume"
-          value={currencyFormatter.format(stats.totalBillVolume)}
-          sub="Combined expenses recorded"
-          onClick={() => { setActiveTab('splits'); setSplitFilter('all'); }}
-          active={activeTab === 'splits' && splitFilter === 'all'}
-          title="Click to view all split expenses"
-        />
-        <StatCard
-          label="Settled Repayments"
-          value={currencyFormatter.format(stats.totalSettled)}
-          sub={`Bank verified ${currencyFormatter.format(stats.totalVerified)}`}
-          accent="var(--success, #10b981)"
-          onClick={() => { setActiveTab('splits'); }}
-          title="Click to view split repayments"
-        />
-        <StatCard
-          label="To Collect"
-          value={currencyFormatter.format(stats.pendingToCollect)}
-          sub="Owed to you by friends"
-          accent="#d97706"
-          onClick={() => { setActiveTab('splits'); setSplitFilter('to_collect'); }}
-          active={activeTab === 'splits' && splitFilter === 'to_collect'}
-          title="Click to view splits created by you where friends owe you"
-        />
-        <StatCard
-          label="Owed by Me"
-          value={currencyFormatter.format(stats.pendingOwedByMe)}
-          sub="Your share owed to friends"
-          accent="var(--danger, #ef4444)"
-          onClick={() => { setActiveTab('splits'); setSplitFilter('owed_by_me'); }}
-          active={activeTab === 'splits' && splitFilter === 'owed_by_me'}
-          title="Click to view splits where you owe your share to friends"
-        />
-      </div>
+      {dashboardOnly && gpayProfiles.length > 1 && <label className="splits-profile-filter">GPay profile<select value={gpayProfileId} onChange={event => { setGpayProfileId(event.target.value); setSplitFilter(readGPayPreference('split_filter', event.target.value, 'all')); setSelectedBillGroupId(null); setSelectedSplitDetail(null); setLinkedTransaction(null); }}><option value="all">All profiles &amp; custom splits</option>{gpayProfiles.map(profile => <option key={profile.id} value={profile.id}>{maskName(profile.name)}</option>)}<option value="custom">Custom splits only</option></select></label>}
+      {activeTab !== 'dashboard' && (() => {
+        const settledPct = stats.totalBillVolume > 0 ? Math.min(100, (stats.totalSettled / stats.totalBillVolume) * 100) : 0;
+        const openTotal = Math.max(0, stats.pendingToCollect) + Math.max(0, stats.pendingOwedByMe);
+        const collectPct = openTotal > 0 ? (Math.max(0, stats.pendingToCollect) / openTotal) * 100 : 0;
+        const owePct = openTotal > 0 ? (Math.max(0, stats.pendingOwedByMe) / openTotal) * 100 : 0;
+        return (
+          <div className="splits-summary">
+            <button
+              type="button"
+              className={`sp-kpi sp-kpi--hero${activeTab === 'splits' && splitFilter === 'all' ? ' is-active' : ''}`}
+              aria-pressed={activeTab === 'splits' && splitFilter === 'all'}
+              onClick={() => { setActiveTab('splits'); setSplitFilter('all'); }}
+              title="Click to view all split expenses"
+            >
+              <div className="sp-kpi-top">
+                <div className="sp-kpi-label-wrap">
+                  <span className="sp-kpi-icon" aria-hidden="true"><FiLayers size={16} /></span>
+                  <span className="sp-kpi-label">Total Bill Volume</span>
+                </div>
+                <span className="sp-kpi-pill sp-kpi-pill--hero">{groups.length} splits</span>
+              </div>
+              <p className="sp-kpi-value">{currencyFormatterFull.format(stats.totalBillVolume)}</p>
+              <div className="sp-kpi-foot">
+                <div className="sp-meter" aria-hidden="true">
+                  <div className="sp-meter-fill sp-meter-fill--asset" style={{ width: `${settledPct}%` }} />
+                </div>
+                <p className="sp-kpi-sub">
+                  <span>Combined expenses recorded</span>
+                  <span><strong>{settledPct.toFixed(1)}%</strong> settled</span>
+                </p>
+              </div>
+            </button>
 
-      <nav className="splits-navigation" aria-label="Bill splits views">
-        {[['billGroups', 'Groups', billGroups.length], ['splits', 'Confirmed Splits', groups.length], ['suggestions', 'Suggestions', suggestions.length], ['evidence', 'GPay Activity', '']].map(([key, label, count]) => (
+            <button
+              type="button"
+              className="sp-kpi sp-kpi--settled"
+              onClick={() => { setActiveTab('splits'); }}
+              title="Click to view split repayments"
+            >
+              <div className="sp-kpi-top">
+                <div className="sp-kpi-label-wrap">
+                  <span className="sp-kpi-icon" aria-hidden="true"><FiCheckCircle size={16} /></span>
+                  <span className="sp-kpi-label">Repayments</span>
+                </div>
+                <span className="sp-kpi-pill sp-kpi-pill--settled">{settledPct.toFixed(1)}%</span>
+              </div>
+              <p className="sp-kpi-value">{currencyFormatterFull.format(stats.totalSettled)}</p>
+              <div className="sp-kpi-foot">
+                <div className="sp-meter" aria-hidden="true">
+                  <div className="sp-meter-fill sp-meter-fill--indigo" style={{ width: `${settledPct}%` }} />
+                </div>
+                <p className="sp-kpi-sub">
+                  <span>Bank verified {currencyFormatterFull.format(stats.totalVerified)}</span>
+                  <span>of volume</span>
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`sp-kpi sp-kpi--collect${activeTab === 'splits' && splitFilter === 'to_collect' ? ' is-active' : ''}`}
+              aria-pressed={activeTab === 'splits' && splitFilter === 'to_collect'}
+              onClick={() => { setActiveTab('splits'); setSplitFilter('to_collect'); }}
+              title="Click to view splits created by you where friends owe you"
+            >
+              <div className="sp-kpi-top">
+                <div className="sp-kpi-label-wrap">
+                  <span className="sp-kpi-icon" aria-hidden="true"><FiArrowDownLeft size={16} /></span>
+                  <span className="sp-kpi-label">To Collect</span>
+                </div>
+                <span className="sp-kpi-pill sp-kpi-pill--collect">Owed to you</span>
+              </div>
+              <p className="sp-kpi-value">{currencyFormatterFull.format(stats.pendingToCollect)}</p>
+              <div className="sp-kpi-foot">
+                <div className="sp-meter" aria-hidden="true">
+                  <div className="sp-meter-fill sp-meter-fill--asset" style={{ width: `${collectPct}%` }} />
+                </div>
+                <p className="sp-kpi-sub">
+                  <span className="sp-kpi-action">Owed to you by friends <FiChevronRight size={13} aria-hidden="true" /></span>
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`sp-kpi sp-kpi--owe${activeTab === 'splits' && splitFilter === 'owed_by_me' ? ' is-active' : ''}`}
+              aria-pressed={activeTab === 'splits' && splitFilter === 'owed_by_me'}
+              onClick={() => { setActiveTab('splits'); setSplitFilter('owed_by_me'); }}
+              title="Click to view splits where you owe your share to friends"
+            >
+              <div className="sp-kpi-top">
+                <div className="sp-kpi-label-wrap">
+                  <span className="sp-kpi-icon" aria-hidden="true"><FiArrowUpRight size={16} /></span>
+                  <span className="sp-kpi-label">Owed by Me</span>
+                </div>
+                <span className="sp-kpi-pill sp-kpi-pill--owe">Pending</span>
+              </div>
+              <p className="sp-kpi-value">{currencyFormatterFull.format(stats.pendingOwedByMe)}</p>
+              <div className="sp-kpi-foot">
+                <div className="sp-meter" aria-hidden="true">
+                  <div className="sp-meter-fill sp-meter-fill--debt" style={{ width: `${owePct}%` }} />
+                </div>
+                <p className="sp-kpi-sub">
+                  <span className="sp-kpi-action">Your share owed to friends <FiChevronRight size={13} aria-hidden="true" /></span>
+                </p>
+              </div>
+            </button>
+          </div>
+        );
+      })()}
+
+      {!dashboardOnly && <nav className="splits-navigation" aria-label="Bill splits views">
+        {[
+          ['billGroups', 'Groups', billGroups.length, FiUsers],
+          ['splits', 'Confirmed Splits', groups.length, FiScissors],
+          ['suggestions', 'Suggestions', suggestions.length, FiAlertCircle],
+          ['evidence', 'GPay Activity', '', FiSmartphone],
+        ].map(([key, label, count, Icon]) => (
           <button key={key} type="button" aria-current={activeTab === key ? 'page' : undefined} className={activeTab === key ? 'is-active' : ''} onClick={() => setActiveTab(key)}>
+            <Icon size={15} aria-hidden="true" />
             {label}{count !== '' && <span>{count}</span>}
           </button>
         ))}
-      </nav>
+      </nav>}
 
+      {activeTab === 'dashboard' && (!loading || billGroups.length > 0) &&
+        <GroupExpenseDashboard key={gpayProfileId} groups={billGroups} onExpense={setSelectedSplitDetail} setPageHeader={dashboardOnly ? setPageHeader : undefined} />}
       {activeTab === 'evidence' && <GPayTakeoutReview key={gpayProfileId} profileId={gpayProfileId} onRefresh={() => loadData(true)} onTransaction={setLinkedTransaction} onPanelWidthChange={setActivityPanelWidth} />}
       {/* ── TAB 1: PERSISTENT GPAY GROUPS ── */}
       {activeTab === 'billGroups' && (

@@ -33,6 +33,16 @@ namespace BankStatementAnalytics.Services
         // so a 6+ digit run reliably isolates the account number in the narration.
         private static readonly Regex AccountNumRegex = new(@"\d{6,}", RegexOptions.Compiled);
 
+        private static readonly Regex RdClosureRegex = new(
+            @"\b(?:CLOS(?:E|ED|URE|ING)?|PRE[\s.-]*MATUR(?:E|ED|ITY)|MATUR(?:ED|ITY)|REDEMPTION|PRINCIPAL[\s.-]+(?:PAID|PAYOUT|CREDIT(?:ED)?|REPAID))\b",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex HdfcNetBankingClosure = new(
+            @"^\s*RD\s+CLOSURE\s+THROUGH\s+NET\s+BANKING\s*-\s*(\d{7})\s*$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex NonClosureRegex = new(
+            @"\b(?:PARTIAL|REVERSAL|REVERSED|REJECTED|FAILED|CANCELLED|CANCELED)\b",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         public DepositSummary GetSummary(long userId, IReadOnlyCollection<long>? scope = null)
         {
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
@@ -53,11 +63,11 @@ namespace BankStatementAnalytics.Services
                 .ToDictionary(d => MetaKey(d.Kind, d.MatchKey), d => d, StringComparer.OrdinalIgnoreCase);
 
             // ── Recurring Deposits ──────────────────────────────────────────────
-            foreach (var group in txns.Where(IsRecurringDeposit).GroupBy(GroupKey))
+            var rdGroups = txns.Where(IsRdInstallment).GroupBy(GroupKey).ToList();
+            var rdClosures = FindRdClosures(txns, rdGroups.Select(g => g.Key).ToHashSet());
+            foreach (var group in rdGroups)
             {
-                var installments = group.Where(t => t.Debit > 0).OrderBy(t => t.TransactionDate).ToList();
-                if (installments.Count == 0)
-                    continue;
+                var installments = group.OrderBy(t => t.TransactionDate).ToList();
 
                 var key = group.Key;
                 meta.TryGetValue(MetaKey("RD", key), out var m);
@@ -66,6 +76,10 @@ namespace BankStatementAnalytics.Services
                 var dueDay = DetectionMath.MedianInt(installments.Select(t => t.TransactionDate.Day).ToList());
                 var first = installments.Min(t => t.TransactionDate);
                 var last = installments.Max(t => t.TransactionDate);
+
+                var closedOn = rdClosures[key]
+                    .Where(t => t.TransactionDate >= last)
+                    .Max(t => (DateTime?)t.TransactionDate);
 
                 var plan = new RdPlan
                 {
@@ -77,7 +91,8 @@ namespace BankStatementAnalytics.Services
                     FirstInstallmentDate = first,
                     LastInstallmentDate = last,
                     DueDayOfMonth = dueDay,
-                    NextInstallmentDate = RecurringBillService.ProjectDueDate(dueDay, DateTime.Today),
+                    ClosedOn = closedOn,
+                    NextInstallmentDate = closedOn.HasValue ? null : RecurringBillService.ProjectDueDate(dueDay, DateTime.Today),
                     InterestRate = m?.InterestRate,
                     TermMonths = m?.TermMonths,
                     Note = m?.Note,
@@ -85,7 +100,7 @@ namespace BankStatementAnalytics.Services
 
                 if (m?.TermMonths is int term && term > 0)
                 {
-                    plan.MonthsRemaining = Math.Max(0, term - installments.Count);
+                    plan.MonthsRemaining = plan.IsClosed ? 0 : Math.Max(0, term - installments.Count);
                     plan.ProgressPct = Math.Min(100, (int)Math.Round(installments.Count * 100.0 / term));
                     plan.MaturityValue = monthly * term;
                 }
@@ -146,7 +161,7 @@ namespace BankStatementAnalytics.Services
 
             summary.RdPlanCount = summary.RecurringDeposits.Count;
             summary.TotalRdInvested = summary.RecurringDeposits.Sum(r => r.TotalInvested);
-            summary.MonthlyRdCommitment = summary.RecurringDeposits.Sum(r => r.MonthlyAmount);
+            summary.MonthlyRdCommitment = summary.RecurringDeposits.Where(r => !r.IsClosed).Sum(r => r.MonthlyAmount);
             summary.ActiveFdCount = summary.FixedDeposits.Count(f => !f.IsMatured);
             summary.TotalFdPrincipal = summary.FixedDeposits.Sum(f => f.Principal);
             summary.TotalFdReturns = summary.FixedDeposits.Sum(f => f.Returns);
@@ -181,11 +196,9 @@ namespace BankStatementAnalytics.Services
                 .ToList()
                 .ToDictionary(d => MetaKey(d.Kind, d.MatchKey), d => d, StringComparer.OrdinalIgnoreCase);
 
-            foreach (var group in txns.Where(IsRecurringDeposit).GroupBy(GroupKey))
+            foreach (var group in txns.Where(IsRdInstallment).GroupBy(GroupKey))
             {
-                var installments = group.Where(t => t.Debit > 0).ToList();
-                if (installments.Count == 0)
-                    continue;
+                var installments = group.ToList();
 
                 meta.TryGetValue(MetaKey("RD", group.Key), out var m);
                 result.Items.Add(new DepositPeriodItem
@@ -237,13 +250,25 @@ namespace BankStatementAnalytics.Services
 
             var isRd = string.Equals(kind, "RD", StringComparison.OrdinalIgnoreCase);
 
-            return session.Query<BankTransaction>()
+            var txns = session.Query<BankTransaction>()
                 .Where(t => accountIds.Contains(t.AccountId))
                 .ProjectDetection()
-                .ToList()
-                .Where(t => (isRd ? IsRecurringDeposit(t) : IsFixedDeposit(t))
-                            && GroupKey(t) == matchKey)
-                .OrderByDescending(t => t.TransactionDate)
+                .ToList();
+            IEnumerable<DetectionTxn> matching = txns
+                .Where(t => (isRd ? IsRdInstallment(t) : IsFixedDeposit(t)) && GroupKey(t) == matchKey);
+            if (isRd)
+            {
+                var installments = matching.ToList();
+                if (installments.Count == 0)
+                    return new List<DepositTxn>();
+
+                var lastInstallment = installments.Max(t => t.TransactionDate);
+                var rdKeys = txns.Where(IsRdInstallment).Select(GroupKey).ToHashSet();
+                matching = installments.Concat(FindRdClosures(txns, rdKeys)[matchKey]
+                    .Where(t => t.TransactionDate >= lastInstallment));
+            }
+
+            return matching.OrderByDescending(t => t.TransactionDate)
                 .Select(t => new DepositTxn
                 {
                     Date = t.TransactionDate,
@@ -259,11 +284,46 @@ namespace BankStatementAnalytics.Services
 
         // RD installment: HDFC sets Mode "INTERNAL" on "RD INSTALLMENT" narrations; the standalone
         // "RD THROUGH MOBILE" narration falls through to Mode "OTHER" but still names the merchant "RD".
-        private static bool IsRecurringDeposit(DetectionTxn t) =>
-            (string.Equals(t.Mode, "INTERNAL", StringComparison.OrdinalIgnoreCase)
-                && DisplayName(t).StartsWith("RD", StringComparison.OrdinalIgnoreCase))
-            || DisplayName(t).StartsWith("RD ", StringComparison.OrdinalIgnoreCase)
-            || (t.Narration ?? string.Empty).Contains("RD INSTALLMENT", StringComparison.OrdinalIgnoreCase);
+        private static bool IsRdInstallment(DetectionTxn t) =>
+            t.Debit > 0 && (
+                (string.Equals(t.Mode, "INTERNAL", StringComparison.OrdinalIgnoreCase)
+                    && DisplayName(t).StartsWith("RD", StringComparison.OrdinalIgnoreCase))
+                || DisplayName(t).StartsWith("RD ", StringComparison.OrdinalIgnoreCase)
+                || ContainsRdInstallment(t.Narration)
+                || ContainsRdInstallment(t.Description));
+
+        private static bool ContainsRdInstallment(string? text) =>
+            text?.Contains("RD INSTALLMENT", StringComparison.OrdinalIgnoreCase) == true
+            || text?.Contains("RD THROUGH MOBILE", StringComparison.OrdinalIgnoreCase) == true;
+
+        private static ILookup<string, DetectionTxn> FindRdClosures(
+            IEnumerable<DetectionTxn> txns, HashSet<string> rdKeys)
+        {
+            // HDFC prints only the last seven digits on net-banking closures.
+            var suffixes = txns.Where(IsRdInstallment)
+                .Select(t => (t.AccountId, Key: ExtractAccountNumber(t)))
+                .Where(t => t.Key is { Length: >= 7 })
+                .ToLookup(t => (t.AccountId, t.Key![^7..]), t => t.Key!);
+
+            IEnumerable<string> CandidateKeys(DetectionTxn t, string source)
+            {
+                var suffix = HdfcNetBankingClosure.Match(t.Narration ?? "");
+                if (!suffix.Success)
+                    suffix = HdfcNetBankingClosure.Match(t.Description ?? "");
+                if (t.BankType == "HDFC" && suffix.Success)
+                    return suffixes[(t.AccountId, suffix.Groups[1].Value)];
+
+                return AccountNumRegex.Matches(source).Select(m => m.Value).Where(rdKeys.Contains);
+            }
+
+            return txns.Where(t => t.Credit > 0)
+                .Select(t => (Txn: t, Source: $"{t.Narration} {t.Description}"))
+                .Where(t => RdClosureRegex.IsMatch(t.Source) && !NonClosureRegex.IsMatch(t.Source))
+                .Select(t => (t.Txn, Keys: CandidateKeys(t.Txn, t.Source)
+                    .Distinct().Take(2).ToArray()))
+                .Where(t => t.Keys.Length == 1)
+                .ToLookup(t => t.Keys[0], t => t.Txn);
+        }
 
         private static bool IsFixedDeposit(DetectionTxn t) =>
             string.Equals(t.Mode, "FD", StringComparison.OrdinalIgnoreCase)
@@ -350,7 +410,9 @@ namespace BankStatementAnalytics.Services
         public DateTime FirstInstallmentDate { get; set; }
         public DateTime LastInstallmentDate { get; set; }
         public int DueDayOfMonth { get; set; }
-        public DateTime NextInstallmentDate { get; set; }
+        public DateTime? NextInstallmentDate { get; set; }
+        public DateTime? ClosedOn { get; set; }
+        public bool IsClosed => ClosedOn.HasValue;
 
         // User metadata / progress (null until the user fills it in).
         public decimal? InterestRate { get; set; }

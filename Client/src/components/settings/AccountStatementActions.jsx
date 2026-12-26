@@ -45,14 +45,14 @@ export default function AccountStatementActions({ account }) {
  return <>
   <section className="account-panel account-import-panel" id={`set-manual-import-${account.id}`} aria-label="Manual import">
    <div className="account-panel-head">
-    <div>
+    <div className="account-panel-title-group">
      <h4 className="account-panel-title">Manual import</h4>
-     <span className="account-panel-hint">Upload a statement file. History includes manual uploads and automatic imports for this account.</span>
+     <span className="account-panel-hint">Upload a statement file. History includes manual uploads and automatic imports.</span>
     </div>
-   </div>
-   <div className="account-panel-actions">
-   {canEdit && <button type="button" className="btn primary small" onClick={() => setShowUpload(true)}><FiUploadCloud size={13} /> Upload Statement</button>}
-   <button type="button" className="btn small" onClick={() => { setUploadTab('success'); setActionError(''); setUploadHistoryOpen(true); }}><FiFileText size={13} /> Upload History</button>
+    <div className="account-panel-actions account-import-actions">
+     {canEdit && <button type="button" className="btn primary small" onClick={() => setShowUpload(true)}><FiUploadCloud size={13} /> Upload Statement</button>}
+     <button type="button" className="btn small" onClick={() => { setUploadTab('success'); setActionError(''); setUploadHistoryOpen(true); }}><FiFileText size={13} /> Upload History</button>
+    </div>
    </div>
   </section>
       <Drawer

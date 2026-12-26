@@ -1,12 +1,13 @@
-.shared-bills-summary { margin: 16px 0; padding: 18px 20px; background: var(--surface); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 12px; }
+.shared-bills-summary { margin: 16px 0 20px; padding: 18px 22px; background: var(--surface); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 16px; box-shadow: var(--shadow-sm); }
 .shared-bills-summary header, .shared-bills-summary footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .shared-bills-summary h2, .transaction-bill-splits h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
 .shared-bills-summary p, .shared-bills-drawer p, .transaction-bill-splits p { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin: 5px 0; }
 .shared-bills-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
 .shared-bills-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
 .shared-bills-metrics.is-report { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.shared-bills-metric { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--surface-2, var(--bg)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-align: left; font: inherit; min-width: 0; }
+.shared-bills-metric { display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; background: var(--surface-2, var(--bg)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 11px; text-align: left; font: inherit; min-width: 0; transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
 button.shared-bills-metric { cursor: pointer; }
+button.shared-bills-metric:hover { box-shadow: var(--shadow-sm); transform: translateY(-1px); }
 .shared-bills-metric span { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-muted); }
 .shared-bills-metric strong { font-size: 22px; overflow-wrap: anywhere; }
 .shared-bills-metric.is-collect { border-inline-start: 3px solid var(--warning, #b45309); }

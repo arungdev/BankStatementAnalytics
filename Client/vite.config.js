@@ -16,8 +16,10 @@ export default defineConfig({
         // http://localhost:5000 is bound by both the "http" and "https" launch
         // profiles (see Properties/launchSettings.json), so this works regardless
         // of which profile `dotnet run` was started with.
-        target: "http://localhost:5000",
-        changeOrigin: true,
+        target: "http://localhost:5080",
+        // Keep the browser's Host header so backend same-origin CSRF checks match Origin
+        // when proxying to the Production server on 5080.
+        changeOrigin: false,
         secure: false, // Accept self-signed dev certificates from .NET
         xfwd: true, // Forward X-Forwarded-For, X-Forwarded-Host, X-Forwarded-Port to backend
       },

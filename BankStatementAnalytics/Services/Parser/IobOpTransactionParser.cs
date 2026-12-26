@@ -48,6 +48,18 @@ namespace BankStatementAnalytics.Services.Parser
         private static readonly Regex MultiSpaceRegex =
             new(@"\s{2,}", RegexOptions.Compiled);
 
+        private static readonly Regex IncomingRtgs = new(
+            @"^(?<utr>(?<bank>[A-Z]{4})R[0-9]{17})\s*-\s*(?<name>[^/|\r\n]+?)\s*-\s*//OP$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex OutgoingRtgs = new(
+            @"^TO\s+(?<name>[^/|\r\n]+?)\s+RTGS\s*-\s*(?<bank>[A-Z]{4})\s*-?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex GiftRemarks = new(
+            @"^(?<name>[\p{L}][\p{L} .'-]*)\s*/\s*Gift$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex StatementColumns = new(
+            @"^\s*(?:\d{2}/\d{2}/\d{4}\s+){1,2}|\s+TRF\s+[\d,.\s]+$");
+
         // Pure parser: records the counterparty NAME; the import pipeline batch-resolves merchants.
 
         // ────────────────────────────────────────────────────────────────────
@@ -73,7 +85,7 @@ namespace BankStatementAnalytics.Services.Parser
 
                         bool hasDate = DateRegex.IsMatch(line);
                         bool hasTrf = line.Contains("TRF");
-                        bool hasKeyword = KeywordRegex.IsMatch(line);
+                        bool hasKeyword = KeywordRegex.IsMatch(line) || ParseAdditionalRemarks(line).Name != null;
 
                         if (hasKeyword && !hasDate && !hasTrf)
                         {
@@ -262,6 +274,16 @@ namespace BankStatementAnalytics.Services.Parser
 
             if (string.IsNullOrWhiteSpace(remarks)) return;
 
+            var additional = ParseAdditionalRemarks(remarks);
+            if (additional.Name != null)
+            {
+                tx.Mode = additional.Mode;
+                tx.BankCode = additional.BankCode;
+                tx.CustomerReference = additional.Reference;
+                counterPartyName = additional.Name;
+                return;
+            }
+
             if (remarks.Contains("UPI/"))
             {
                 tx.Mode = "UPI";
@@ -350,7 +372,9 @@ namespace BankStatementAnalytics.Services.Parser
             if (!string.IsNullOrWhiteSpace(tx.UpiReference))
                 return $"UPI{tx.UpiReference}";
 
-            var raw = $"{tx.AccountId}|{tx.BankType}|{tx.TransactionDate:yyyyMMdd}|{tx.Mode}|{tx.Amount}|{tx.Balance}";
+            // RTGS was previously imported as OTHER. Preserve its identity on overlapping uploads.
+            var referenceMode = tx.Mode == "RTGS" ? "OTHER" : tx.Mode;
+            var raw = $"{tx.AccountId}|{tx.BankType}|{tx.TransactionDate:yyyyMMdd}|{referenceMode}|{tx.Amount}|{tx.Balance}";
             var hash = Convert.ToHexString(
                 SHA1.HashData(Encoding.UTF8.GetBytes(raw)))[..12];
 
@@ -360,6 +384,25 @@ namespace BankStatementAnalytics.Services.Parser
         // ────────────────────────────────────────────────────────────────────
         // HELPERS
         // ────────────────────────────────────────────────────────────────────
+        internal static (string? Name, string Mode, string BankCode, string Reference)
+            ParseAdditionalRemarks(string description)
+        {
+            // TXT descriptions can include date columns and a separate TRF line.
+            int separator = description.IndexOf(" | ", StringComparison.Ordinal);
+            var remarks = StatementColumns.Replace(separator < 0 ? description : description[..separator], "").Trim();
+            var match = IncomingRtgs.Match(remarks);
+            if (!match.Success)
+                match = OutgoingRtgs.Match(remarks);
+            if (match.Success)
+                return (match.Groups["name"].Value.Trim(), "RTGS", match.Groups["bank"].Value.ToUpperInvariant(),
+                    match.Groups["utr"].Value.ToUpperInvariant());
+
+            match = GiftRemarks.Match(remarks);
+            return match.Success
+                ? (match.Groups["name"].Value.Trim(), "OTHER", "", "")
+                : (null, "", "", "");
+        }
+
         private static bool ShouldSkip(string line)
         {
             foreach (var pattern in SkipPatterns)

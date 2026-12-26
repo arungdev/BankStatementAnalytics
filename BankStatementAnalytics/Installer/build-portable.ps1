@@ -31,7 +31,8 @@ param(
     # against an external server (Database:Embedded=false).
     [string]$PgBundleDir,
     [string]$ProductName = 'Bank Statement Analytics',
-    [string]$BaseName = 'BankStatementAnalytics'
+    [string]$BaseName = 'BankStatementAnalytics',
+    [ValidateSet('Optimal','Fastest','NoCompression')][string]$CompressionLevel = 'Optimal'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -116,7 +117,7 @@ Write-Host "Creating portable package: $zipPath"
 
 $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
-    $level = [System.IO.Compression.CompressionLevel]::Optimal
+    $level = [System.IO.Compression.CompressionLevel]::$CompressionLevel
 
     # Streams files straight from disk into the archive - no staging copy of the
     # ~150MB PostgreSQL bundle.

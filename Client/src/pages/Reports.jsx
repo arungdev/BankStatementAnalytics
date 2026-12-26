@@ -270,14 +270,7 @@ export default function Reports() {
     },
     topRow: {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      marginBottom: '18px', gap: '12px',
-    },
-    // Grid rather than a wrapping flex row: when the drill-down drawer narrows the
-    // report column the tiles reflow 4 → 2 → 1 evenly, instead of dropping a single
-    // tile onto its own full-width line.
-    statsRow: {
-      display: 'grid', gap: '16px', marginBottom: '20px',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+      marginBottom: '18px', gap: '12px', flexWrap: 'wrap',
     },
     balanceBand: {
       display: 'flex', alignItems: 'center', gap: '22px', flexWrap: 'wrap',
@@ -300,7 +293,7 @@ export default function Reports() {
       boxShadow: 'var(--shadow-sm)',
       marginBottom: '20px',
     },
-    cardTitle: { margin: '0 0 18px', fontSize: '13px', fontWeight: 700, color: T.text, letterSpacing: '-0.1px' },
+    cardTitle: { margin: '0 0 18px', fontSize: '16px', fontWeight: 700, color: T.text, letterSpacing: '-0.1px' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: '13px' },
     th: (right) => ({
       padding: '9px 12px', textAlign: right ? 'right' : 'left',
@@ -356,7 +349,6 @@ export default function Reports() {
     <>
       <RequestError error={loadError} onRetry={retry} />
       <div style={{ display: 'flex', position: 'relative', overflow: 'hidden' }}>
-      <RequestError error={loadError} onRetry={retry} />
       <div
         className="report-shell"
         style={{ ...s.page, flex: 1, minWidth: 0, marginRight: trayOpen && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0 }}
@@ -365,9 +357,9 @@ export default function Reports() {
       {/* ── Toolbar (screen only) ── */}
       <div className="no-print" style={s.topRow}>
         <div>
-          <p style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: T.text }}>
-            {type === 'annual' ? `${period || ''} Year-in-Review` : `${report?.label ?? '—'} ${type === 'year' ? 'Annual' : 'Monthly'} Report`}
-          </p>
+          <h1 style={{ margin: 0, fontSize: 22, color: T.text }}>
+            {type === 'annual' ? `${period || ''} year in review` : [report?.label, type === 'year' ? 'Annual report' : 'Monthly report'].filter(Boolean).join(' · ')}
+          </h1>
           <p style={{ margin: '2px 0 0', fontSize: '12px', color: T.muted }}>{scopeLabel}</p>
         </div>
         <button
@@ -410,7 +402,7 @@ export default function Reports() {
         ) : (
           <>
             {/* ── Summary ── */}
-            <div className="report-stat-row" style={s.statsRow}>
+            <div className="report-stat-row">
               <StatCard
                 label="Total Income"
                 value={fmt.format(summary.totalIncome)}
@@ -420,7 +412,7 @@ export default function Reports() {
                 title="Show the income transactions behind this total"
               />
               <StatCard
-                label="Total Spends"
+                label="Total spending"
                 value={fmt.format(summary.totalSpends)}
                 valueColor="#f87171"
                 onClick={() => openTileDrawer('spend')}
@@ -428,10 +420,10 @@ export default function Reports() {
                 title="Show the spend transactions behind this total"
               />
               <StatCard
-                label="Net Flow"
+                label="Net cash flow"
                 value={`${netPositive ? '+' : '−'}${fmt.format(Math.abs(summary.net))}`}
                 valueColor={netPositive ? '#34d399' : '#f87171'}
-                sub={netPositive ? 'Saved this period' : 'Spent more than earned'}
+                sub="Income minus spending"
                 accent={netPositive ? T.greenSoft : T.redSoft}
                 onClick={() => openTileDrawer('net')}
                 active={trayOpen && openTile === 'net'}
@@ -482,7 +474,7 @@ export default function Reports() {
             {/* ── Month-by-month chart (yearly only) ── */}
             {type === 'year' && report.monthlySeries && (
               <div className="report-card" style={s.card}>
-                <p style={s.cardTitle}>Income vs Spends by Month</p>
+                <h2 style={s.cardTitle}>Monthly income and spending</h2>
                 <ResponsiveContainer width="100%" height={280}>
                   <ComposedChart
                     data={report.monthlySeries.map(m => ({ ...m, net: m.income - m.spend }))}
@@ -513,7 +505,7 @@ export default function Reports() {
             {/* ── Categories + Top merchants ── */}
             <div className="report-grid">
               <div className="report-card" style={{ ...s.card, marginBottom: 0 }}>
-                <p style={s.cardTitle}>Spend by Category</p>
+                <h2 style={s.cardTitle}>Spending by category</h2>
                 {categories.length === 0 ? (
                   <p style={{ margin: 0, fontSize: '13px', color: T.muted }}>No spending in this period.</p>
                 ) : (
@@ -522,7 +514,7 @@ export default function Reports() {
                     <thead>
                       <tr>
                         <th style={s.th(false)}>Category</th>
-                        <th style={s.th(true)}>Txns</th>
+                        <th style={s.th(true)}>Transactions</th>
                         <th style={s.th(true)}>Spend</th>
                         <th style={s.th(false)} />
                         <th style={s.th(true)}>Share</th>

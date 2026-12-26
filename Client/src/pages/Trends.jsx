@@ -292,7 +292,7 @@ const Trends = () => {
   // Unlike the per-bar drill-down (one bucket, via api/statements) this spans the
   // whole selected range and goes through api/trends/transactions, which applies
   // the same filters as the bars — so the drawer's totals match the tile's.
-  const TILE_LABELS = { income: 'Total Income', spend: 'Total Spends', all: 'Net Flow' };
+  const TILE_LABELS = { income: 'Total income', spend: 'Total spending', all: 'Net cash flow' };
 
   const handleTileClick = useCallback((kind) => {
     if (!selectedAccountId) return;
@@ -367,7 +367,7 @@ const Trends = () => {
     labels: tickLabels,
     datasets: [
       {
-        label: 'Spends',
+        label: 'Spending',
         data: data.map(d => d.spend),
         backgroundColor: hexToRgba(T.spend, 0.9),
         hoverBackgroundColor: T.spend,
@@ -415,7 +415,7 @@ const Trends = () => {
           label: ctx => `  ${ctx.dataset.label}  ${currencyFormatter.format(ctx.parsed.y)}`,
           afterBody: (items) => {
             if (items.length < 2) return [];
-            const spend  = items.find(i => i.dataset.label === 'Spends')?.parsed.y ?? 0;
+            const spend  = items.find(i => i.dataset.label === 'Spending')?.parsed.y ?? 0;
             const income = items.find(i => i.dataset.label === 'Income')?.parsed.y ?? 0;
             const net    = income - spend;
             return [`  Net  ${net >= 0 ? '+' : ''}${currencyFormatter.format(net)}`, '  Click bar for transactions'];
@@ -436,11 +436,11 @@ const Trends = () => {
 
   // ── Render helpers ─────────────────────────────────────────────────────
   const renderChart = () => {
+    if (loadError) return <RequestError error={loadError} onRetry={retry} />;
     // First load: spinner. Refetch: keep the previous bars, dimmed — no flash.
     if (loading && !data.length) {
       return (
         <div className="chart-loader">
-      <RequestError error={loadError} onRetry={retry} />
           <div className="loader-spinner" />
           <span>Loading data…</span>
         </div>
@@ -480,6 +480,8 @@ const Trends = () => {
   };
 
   const netPositive = summary.netFlow >= 0;
+  const showTotals = !loading && !loadError && !!selectedAccountId;
+  const periodLabel = period === 'billing_month' ? 'billing cycle' : period;
 
   // ── Drill-down totals ──────────────────────────────────────────────────
   const drillTotals = { income: drillPage.credits, spend: drillPage.debits };
@@ -490,31 +492,36 @@ const Trends = () => {
       style={{ marginRight: drillDown && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drillWidth : 0, transition: 'margin-right 0.2s ease' }}
     >
 
-      {/* Summary cards */}
+      <header>
+        <h1 style={{ margin: 0, fontSize: 22 }}>Cash flow trends</h1>
+        <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>
+          {dateRange.label && dateRange.preset !== 'CUSTOM' ? dateRange.label : [startDate, endDate].filter(Boolean).join(' – ') || 'All time'}
+        </p>
+      </header>
       <div className="summary-stats">
         <StatCard
           label="Total Income"
-          value={currencyFormatter.format(summary.totalIncome)}
+          value={showTotals ? currencyFormatter.format(summary.totalIncome) : '—'}
           valueColor="#34d399"
-          onClick={() => handleTileClick('income')}
+          onClick={showTotals && data.length ? () => handleTileClick('income') : undefined}
           active={drillDown?.kind === 'income'}
           title="Show the income transactions behind this total"
         />
         <StatCard
-          label="Total Spends"
-          value={currencyFormatter.format(summary.totalSpends)}
+          label="Total spending"
+          value={showTotals ? currencyFormatter.format(summary.totalSpends) : '—'}
           valueColor="#f87171"
-          onClick={() => handleTileClick('spend')}
+          onClick={showTotals && data.length ? () => handleTileClick('spend') : undefined}
           active={drillDown?.kind === 'spend'}
           title="Show the spend transactions behind this total"
         />
         <StatCard
-          label="Net Flow"
-          value={`${netPositive ? '+' : ''}${currencyFormatter.format(summary.netFlow)}`}
+          label="Net cash flow"
+          value={showTotals ? `${summary.netFlow > 0 ? '+' : ''}${currencyFormatter.format(summary.netFlow)}` : '—'}
           valueColor={netPositive ? '#34d399' : '#f87171'}
-          sub={netPositive ? 'Positive cash flow' : 'Negative cash flow'}
+          sub="Income minus spending"
           accent={netPositive ? '#34d399' : '#f87171'}
-          onClick={() => handleTileClick('all')}
+          onClick={showTotals && data.length ? () => handleTileClick('all') : undefined}
           active={drillDown?.kind === 'all'}
           title="Show every transaction in this range"
         />
@@ -523,9 +530,9 @@ const Trends = () => {
       {/* Chart */}
       <div className="trends-chart-card">
         <div className="trends-chart-header">
-          <h2 className="chart-card-title">Income vs. Spends</h2>
+          <h2 className="chart-card-title">Income and spending by {periodLabel}</h2>
           <div className="chart-legend">
-            <div><span className="legend-dot spend" /> Spends</div>
+            <div><span className="legend-dot spend" /> Spending</div>
             <div><span className="legend-dot income" /> Income</div>
           </div>
         </div>
@@ -539,12 +546,12 @@ const Trends = () => {
         onSelectDay={(dateStr) => {
           const formatted = new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
           setDrillDown({
-            label: `Spends on ${formatted}`,
+            label: `Spending on ${formatted}`,
             kind: 'spend',
             start: dateStr,
             end: dateStr,
           });
-                setDrillUrl(null);
+          setDrillUrl(null);
 
           const params = new URLSearchParams({
             kind: 'spend',
@@ -579,7 +586,7 @@ const Trends = () => {
                   <span className="drilldown-summary-value income">{currencyFormatter.format(drillTotals.income)}</span>
                 </div>
                 <div>
-                  <span className="drilldown-summary-label">Spends</span>
+                  <span className="drilldown-summary-label">Spending</span>
                   <span className="drilldown-summary-value spend">{currencyFormatter.format(drillTotals.spend)}</span>
                 </div>
                 <div>

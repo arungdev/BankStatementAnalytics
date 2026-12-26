@@ -2,12 +2,14 @@ const intlCurrency = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
   minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
 });
 
 const intlCurrencyFull = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
   minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 export const MASKED_AMOUNT = '₹••••';

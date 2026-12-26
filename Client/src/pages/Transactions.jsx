@@ -4,7 +4,7 @@ import { canEditWorkspace } from '../utils/workspacePermissions';
 import useAsyncResource from '../hooks/useAsyncResource';
 import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import { useEffect, useState, useRef, useCallback } from "react";
-import { useOutletContext, useSearchParams, useNavigate } from "react-router-dom";
+import { useLocation, useOutletContext, useSearchParams, useNavigate } from "react-router-dom";
 import api from "../api/client";
 import useTransactions from "../hooks/useTransactions";
 import RequestError from "../components/RequestError";
@@ -57,6 +57,7 @@ export default function Transactions() {
   const canRetryImport = useDeploymentFeature('hostFiles');
   const { selectedAccountId } = useAccount();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
 
   // ── Date filter now lives in Layout, shared with the header row ───────
@@ -154,7 +155,9 @@ export default function Transactions() {
   const linkedSearch = searchParams.get('search') ?? searchParams.get('q');
   const [searchInput, setSearchInput] = usePagePreference('transactions', 'search', '', { scope: preferenceScope });
   const [search, setSearch] = useState(searchInput.trim());
-  const linkedSearchKey = JSON.stringify([preferenceScope, linkedSearch, linkedUploadId]);
+  const [uploadFilter, setUploadFilter] = useState(null); // { id, fileName, accountId } | null
+  const anomalyNavigationKey = location.state?.fromAnomaly ? location.key : null;
+  const linkedSearchKey = JSON.stringify([preferenceScope, linkedSearch, linkedUploadId, anomalyNavigationKey]);
   const [previousLinkedSearch, setPreviousLinkedSearch] = useState(null);
   if (previousLinkedSearch !== linkedSearchKey) {
     setPreviousLinkedSearch(linkedSearchKey);
@@ -162,6 +165,7 @@ export default function Transactions() {
     if (linkedSearch !== null || linkedUploadId) {
       setUncategorizedOnly(false); setSelectedCategory(''); setMinAmount(null); setMaxAmount(null);
     }
+    if (anomalyNavigationKey) setUploadFilter(null);
     setCurrentPage(1);
   }
   useEffect(() => {
@@ -249,7 +253,6 @@ export default function Transactions() {
 
   // "N new" drill-down: restrict the list to the transactions a given upload added.
   // Tagged with its account so it silently stops applying if the account changes.
-  const [uploadFilter, setUploadFilter] = useState(null); // { id, fileName, accountId } | null
   const activeUploadFilter =
     uploadFilter && String(uploadFilter.accountId) === String(effectiveAccountId)
       ? uploadFilter
@@ -703,7 +706,7 @@ export default function Transactions() {
   };
 
   return (
-    <div style={{ marginRight: (selectedTx || uploadHistoryOpen) && (typeof window !== 'undefined' && window.innerWidth > 1024) ? sidebarWidth : 0, transition: 'margin-right 0.2s ease' }}>
+    <div className="tx-page-shell" style={{ marginRight: (selectedTx || uploadHistoryOpen) && (typeof window !== 'undefined' && window.innerWidth > 1024) ? sidebarWidth : 0, transition: 'margin-right 0.2s ease' }}>
       <RequestError error={historyError} onRetry={retryHistory} />
       <RequestError error={transactionError} onRetry={retryTransactions} />
       {linkedUploadId && <div role="status" style={{ marginBottom: '12px' }}>
@@ -716,18 +719,22 @@ export default function Transactions() {
       </div>}
       {loading && hasLoaded && <div role="status">Refreshing transactions…</div>}
       <style>{`
+        .tx-page-shell {
+          container-type: inline-size;
+          container-name: tx-page;
+        }
         .tx-row {
           display: grid;
-          grid-template-columns: ${canEdit ? '36px ' : ''}76px minmax(0,1fr) 168px 128px;
+          grid-template-columns: ${canEdit ? '36px ' : ''}72px minmax(0,1fr) 156px 116px;
           align-items: center;
-          gap: 16px;
-          padding: 13px 20px;
+          gap: 14px;
+          padding: 13px 18px;
           border-bottom: 1px solid ${T.borderSub};
           border-left: 3px solid transparent;
           cursor: pointer;
           transition: background 0.12s, border-left-color 0.12s;
         }
-        .tx-row:hover { background: ${T.bg}; }
+        .tx-row:hover { background: var(--surface-2); }
         .tx-row.selected { background: ${T.indigoDim}; border-left-color: ${T.indigo}; }
         .tx-row.checked { background: ${T.indigoDim}; border-left-color: ${T.indigo}; }
         .tx-row:last-child { border-bottom: none; }
@@ -742,13 +749,13 @@ export default function Transactions() {
         }
         .tx-head {
           display: grid;
-          grid-template-columns: ${canEdit ? '36px ' : ''}76px minmax(0,1fr) 168px 128px;
-          gap: 16px;
-          padding: 12px 20px;
+          grid-template-columns: ${canEdit ? '36px ' : ''}72px minmax(0,1fr) 156px 116px;
+          gap: 14px;
+          padding: 12px 18px;
           font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
-          text-transform: uppercase; color: ${T.faint};
+          text-transform: uppercase; color: ${T.muted};
           border-bottom: 1px solid ${T.border};
-          background: ${T.bg};
+          background: var(--surface-2);
         }
         .tx-sort {
           display: inline-flex; align-items: center; gap: 4px;
@@ -850,6 +857,10 @@ export default function Transactions() {
           background: ${T.surface}; color: ${T.text}; font-family: inherit;
         }
         .tx-bulk-tag:focus { border-color: ${T.indigo}; }
+        @container tx-page (max-width: 680px) {
+          .tx-row, .tx-head { grid-template-columns: ${canEdit ? '36px ' : ''}58px minmax(0,1fr) 104px; gap: 10px; padding: 12px 14px; }
+          .tx-col-cat { display: none; }
+        }
         @media (max-width: 800px) {
           .tx-row, .tx-head { grid-template-columns: ${canEdit ? '36px ' : ''}60px minmax(0,1fr) 110px; }
           .tx-col-cat { display: none; }
@@ -1017,7 +1028,7 @@ export default function Transactions() {
 
       <div style={{
         background: T.surface, border: `1px solid ${T.border}`,
-        borderRadius: '14px', boxShadow: 'var(--shadow-sm)', overflow: 'hidden',
+        borderRadius: '16px', boxShadow: 'var(--shadow-sm)', overflowX: 'auto', overflowY: 'hidden',
       }}>
         <div className="tx-head">
           {canEdit && (
@@ -1474,7 +1485,7 @@ export default function Transactions() {
               </div>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Reference / UPI ID</div>
-                <div style={{ marginTop: '4px', color: 'var(--text-main)', fontWeight: 500, wordBreak: 'break-all' }}>{selectedTx.upiReference || '-'}</div>
+                <div style={{ marginTop: '4px', color: 'var(--text-main)', fontWeight: 500, wordBreak: 'break-all' }}>{selectedTx.transferReference || selectedTx.upiReference || '-'}</div>
               </div>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Balance</div>

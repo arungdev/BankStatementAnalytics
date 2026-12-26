@@ -73,46 +73,23 @@ public sealed partial class GPayEvidenceService
     {
         if (page < 0 || pageSize < 1 || pageSize > 100 || sort is not ("date" or "name" or "amount") || direction is not ("asc" or "desc"))
             throw new ArgumentException("Invalid pagination or sorting options.");
-        var dialect = session.GetSessionImplementation().Factory.Dialect;
-        var postgres = dialect is NHibernate.Dialect.PostgreSQLDialect;
-        var sqlite = dialect is NHibernate.Dialect.SQLiteDialect;
-        if (!postgres && !sqlite) throw new ArgumentException("Activity pagination requires PostgreSQL or SQLite.");
-        string PayloadFieldFor(string alias, string field) => postgres ? $"cast({alias}.Payload as json)->>'{field}'" : $"json_extract({alias}.Payload, '$.{field}')";
+        var expressions = new ActivitySql(session);
+        var postgres = expressions.Postgres;
+        string PayloadFieldFor(string alias, string field) => expressions.PayloadField(alias, field);
         string PayloadField(string field) => PayloadFieldFor("r", field);
-        string DataJson(string alias) => postgres ? $"cast({PayloadFieldFor(alias, "Data")} as json)" : PayloadFieldFor(alias, "Data");
-        string SourceFieldFor(string alias, string field) => postgres
-            ? $"({DataJson(alias)})->>'{field}'"
-            : $"json_extract({DataJson(alias)}, '$.{field}')";
+        string SourceFieldFor(string alias, string field) => expressions.SourceField(alias, field);
         string SourceField(string field) => SourceFieldFor("r", field);
+        string DataJson(string alias) => expressions.DataJson(alias);
+        var timestampSql = expressions.Timestamp;
+        var amountSql = expressions.Amount;
         var where = "r.OwnerUserId = :owner and r.Kind = :kind";
-        if (kind == "Activity")
-        {
-            // Reimports across parser versions may serialize optional null fields
-            // differently. Collapse only semantically identical source copies;
-            // changed activity details with the same source ID remain reviewable.
-            var fields = new[] { "Type", "Amount", "CounterPartyName", "AccountSuffix", "Timestamp", "RefId", "UpiTransactionId", "Status" };
-            var sameIdentity = $"{PayloadFieldFor("d", "IdentityKey")} = {PayloadFieldFor("r", "IdentityKey")}";
-            var sameProfile = $"coalesce({PayloadFieldFor("d", "ProfileId")}, 'default') = coalesce({PayloadFieldFor("r", "ProfileId")}, 'default')";
-            var duplicateData = PayloadFieldFor("d", "Data");
-            var currentData = PayloadFieldFor("r", "Data");
-            var sameData = postgres
-                ? $"((cast(({duplicateData}) as jsonb) - 'UpiTransactionId') = (cast(({currentData}) as jsonb) - 'UpiTransactionId') and coalesce({SourceFieldFor("d", "UpiTransactionId")}, '') = coalesce({SourceFieldFor("r", "UpiTransactionId")}, ''))"
-                : string.Join(" and ", fields.Select(field => $"{SourceFieldFor("d", field)} is {SourceFieldFor("r", field)}"));
-            where += $" and not exists (select 1 from gpay_evidence_records d where d.OwnerUserId = r.OwnerUserId and d.Kind = r.Kind and d.Id < r.Id and {sameIdentity} and {sameProfile} and {sameData})";
-        }
+        if (kind == "Activity") where += " and " + expressions.UniquePayment();
         if (profileId != "all") where += $" and coalesce({PayloadField("ProfileId")}, 'default') = :profile";
         if (!string.IsNullOrEmpty(search)) {
             var decoded = postgres ? $"(select string_agg(value, ' ') from json_each_text({DataJson("r")}))" : $"(select group_concat(value, ' ') from json_each({DataJson("r")}))";
             where += $" and (lower(r.Payload) like :search escape '!' or lower({decoded}) like :search escape '!')";
         }
         var nameSql = "coalesce(" + string.Join(",", new[] { "CounterPartyName", "Description", "Summary", "Type" }.Select(f => $"nullif({SourceField(f)}, '')")) + ", 'Unnamed payment')";
-        var dateSql = "coalesce(" + string.Join(",", new[] { "Timestamp", "Time", "Date", "ExpiryTimestamp" }.Select(f => $"nullif({SourceField(f)}, '')")) + ", null)";
-        var hasOffset = postgres ? $"{dateSql} ~ '(Z|[+-][0-9][0-9]:[0-9][0-9])$'"
-            : $"({dateSql} like '%Z' or substr({dateSql}, -6, 1) in ('+', '-'))";
-        var timestampSql = postgres
-            ? $"case when {hasOffset} then extract(epoch from cast({dateSql} as timestamptz)) else extract(epoch from cast({dateSql} as timestamp)) - 19800 end"
-            : $"cast(strftime('%s', {dateSql}) as integer) - case when {hasOffset} then 0 else 19800 end";
-        var amountSql = $"abs(cast({SourceField("Amount")} as decimal))";
         filters ??= new ActivityFilters();
         if (filters.DateFrom > filters.DateTo || filters.MinAmount > filters.MaxAmount || filters.MinAmount < 0 || filters.MaxAmount < 0)
             throw new ArgumentException("Enter a valid date and amount range.");
@@ -153,6 +130,93 @@ public sealed partial class GPayEvidenceService
         return (pageRecords, totalCount, page);
     }
 
+    public sealed record PaymentDay(string? Date, int Attempts, int Completed, int Failed, int Pending, int Cancelled,
+        int Other, decimal Sent, decimal Received);
+
+    public static async Task<List<PaymentDay>> ReadPaymentDays(NHibernate.ISession session, long userId, string profileId)
+    {
+        var sql = new ActivitySql(session);
+        var day = sql.Postgres
+            ? $"to_char(to_timestamp({sql.Timestamp}) at time zone 'Asia/Kolkata', 'YYYY-MM-DD')"
+            : $"date(({sql.Timestamp}) + 19800, 'unixepoch')";
+        var profile = profileId == "all" ? "" : $"and coalesce({sql.PayloadField("r", "ProfileId")}, 'default') = :profile";
+        var query = session.CreateSQLQuery($"""
+            select activity_day as activity_day, count(*) as attempts, sum(case when status = 'completed' then 1 else 0 end) as completed,
+                sum(case when status = 'failed' then 1 else 0 end) as failed,
+                sum(case when status = 'pending' then 1 else 0 end) as pending,
+                sum(case when status = 'cancelled' then 1 else 0 end) as cancelled,
+                sum(case when status not in ('completed', 'failed', 'pending', 'cancelled') or status is null then 1 else 0 end) as other_count,
+                sum(case when status = 'completed' and flow in ('Paid','Sent') then amount else 0 end) as sent_amount,
+                sum(case when status = 'completed' and flow = 'Received' then amount else 0 end) as received_amount
+            from (select {day} as activity_day, lower({sql.SourceField("r", "Status")}) as status,
+                  {sql.SourceField("r", "Type")} as flow, coalesce({sql.Amount}, 0) as amount
+                  from gpay_evidence_records r where r.OwnerUserId = :owner and r.Kind = 'Activity'
+                  {profile} and {sql.UniquePayment()}) payments
+            where activity_day is not null
+            group by activity_day order by activity_day desc
+            """)
+            .AddScalar("activity_day", NHibernate.NHibernateUtil.String)
+            .AddScalar("attempts", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("completed", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("failed", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("pending", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("cancelled", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("other_count", NHibernate.NHibernateUtil.Int32)
+            .AddScalar("sent_amount", NHibernate.NHibernateUtil.Decimal)
+            .AddScalar("received_amount", NHibernate.NHibernateUtil.Decimal)
+            .SetParameter("owner", userId);
+        if (profileId != "all") query.SetParameter("profile", profileId);
+        var rows = await query.ListAsync<object[]>();
+        return rows.Select(r => new PaymentDay(r[0] as string, Convert.ToInt32(r[1]), Convert.ToInt32(r[2]),
+            Convert.ToInt32(r[3]), Convert.ToInt32(r[4]), Convert.ToInt32(r[5]), Convert.ToInt32(r[6]),
+            Convert.ToDecimal(r[7]), Convert.ToDecimal(r[8]))).ToList();
+    }
+
+    private sealed class ActivitySql
+    {
+        public static readonly string[] PaymentFields = { "Type", "Amount", "CounterPartyName", "AccountSuffix", "Timestamp", "RefId", "UpiTransactionId", "Status" };
+        public bool Postgres { get; }
+        public string Timestamp { get; }
+        public string Amount { get; }
+
+        public string PayloadField(string alias, string field) => Postgres
+            ? $"cast({alias}.Payload as json)->>'{field}'" : $"json_extract({alias}.Payload, '$.{field}')";
+        public string DataJson(string alias) => Postgres ? $"cast({PayloadField(alias, "Data")} as json)" : PayloadField(alias, "Data");
+        public string SourceField(string alias, string field) => Postgres
+            ? $"({DataJson(alias)})->>'{field}'" : $"json_extract({DataJson(alias)}, '$.{field}')";
+
+        public ActivitySql(NHibernate.ISession session)
+        {
+            var dialect = session.GetSessionImplementation().Factory.Dialect;
+            Postgres = dialect is NHibernate.Dialect.PostgreSQLDialect;
+            if (!Postgres && dialect is not NHibernate.Dialect.SQLiteDialect)
+                throw new ArgumentException("Activity analytics requires PostgreSQL or SQLite.");
+            var dates = new[] { "Timestamp", "Time", "Date", "ExpiryTimestamp" };
+            var dateSql = "coalesce(" + string.Join(",", dates.Select(field => $"nullif({SourceField("r", field)}, '')")) + ", null)";
+            var hasOffset = Postgres ? $"{dateSql} ~ '(Z|[+-][0-9][0-9]:[0-9][0-9])$'"
+                : $"({dateSql} like '%Z' or substr({dateSql}, -6, 1) in ('+', '-'))";
+            Timestamp = Postgres
+                ? $"case when {hasOffset} then extract(epoch from cast({dateSql} as timestamptz)) else extract(epoch from cast({dateSql} as timestamp)) - 19800 end"
+                : $"cast(strftime('%s', {dateSql}) as integer) - case when {hasOffset} then 0 else 19800 end";
+            Amount = $"abs(cast({SourceField("r", "Amount")} as decimal))";
+        }
+
+        public string UniquePayment()
+        {
+            // Reimports across parser versions may serialize optional null fields
+            // differently. Collapse only semantically identical source copies;
+            // changed activity details with the same source ID remain reviewable.
+            var fields = ActivitySql.PaymentFields;
+            var sameIdentity = $"{PayloadField("d", "IdentityKey")} = {PayloadField("r", "IdentityKey")}";
+            var sameProfile = $"coalesce({PayloadField("d", "ProfileId")}, 'default') = coalesce({PayloadField("r", "ProfileId")}, 'default')";
+            var duplicateData = PayloadField("d", "Data");
+            var currentData = PayloadField("r", "Data");
+            var sameData = Postgres
+                ? $"((cast(({duplicateData}) as jsonb) - 'UpiTransactionId') = (cast(({currentData}) as jsonb) - 'UpiTransactionId') and coalesce({SourceField("d", "UpiTransactionId")}, '') = coalesce({SourceField("r", "UpiTransactionId")}, ''))"
+                : string.Join(" and ", fields.Select(field => $"{SourceField("d", field)} is {SourceField("r", field)}"));
+            return $"not exists (select 1 from gpay_evidence_records d where d.OwnerUserId = r.OwnerUserId and d.Kind = r.Kind and d.Id < r.Id and {sameIdentity} and {sameProfile} and {sameData})";
+        }
+    }
     public static ActivityPageResult PageActivities(IEnumerable<ActivityPageRow> rows, int page, int pageSize,
         string profileId, string search, string sort, string direction)
     {

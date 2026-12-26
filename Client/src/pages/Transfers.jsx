@@ -8,6 +8,8 @@ import { currencyFormatter, maskName } from "../utils/format";
 import { usePrivacy } from "../context/usePrivacy";
 import { Drawer, EmptyState, Tabs } from "@common/client";
 import StatCard from "../components/StatCard";
+import ConfirmDialog from "../components/ConfirmDialog";
+import "./Planning.css";
 
 const fmtDate = (d) =>
   new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -81,6 +83,8 @@ export default function Transfers() {
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [confirmBatch, setConfirmBatch] = useState(null);
   const [activeTab, setActiveTab] = usePagePreference('transfers', 'tab', 'suggestions', { validate: oneOf('suggestions', 'marked') });
   const [selected, setSelected] = useState(null);
   const [drawerWidth, setDrawerWidth] = usePagePreference('transfers', 'drawerWidth', 460, { validate: preferenceValidators.width });
@@ -117,18 +121,20 @@ export default function Transfers() {
       .then(load)
       .catch((err) => {
         console.error(err);
-        alert("Failed to mark the pair as a transfer.");
+        setNotice("Failed to mark the pair as a transfer.");
       })
       .finally(() => setBusy(false));
   };
 
-  const markMany = (pairs, prompt) => {
-    if (!window.confirm(prompt)) return;
+  const markMany = (pairs, prompt) => setConfirmBatch({ pairs, prompt });
+
+  const confirmMarkMany = () => {
+    if (!confirmBatch) return;
     setBusy(true);
     Promise.allSettled(
-      pairs.map((p) => api.post("/transfers/mark", { from: legKey(p.from), to: legKey(p.to) }))
+      confirmBatch.pairs.map((p) => api.post("/transfers/mark", { from: legKey(p.from), to: legKey(p.to) }))
     )
-      .then(load)
+      .then(() => { setConfirmBatch(null); return load(); })
       .finally(() => setBusy(false));
   };
 
@@ -203,13 +209,15 @@ export default function Transfers() {
         <div className="tnum" style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-main)", letterSpacing: "-0.5px", marginBottom: "12px" }}>
           {currencyFormatter.format(p.amount)}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
+        <div className="transfer-leg-grid">
           <div style={legBox}>
             <div style={legAccount}>{p.from.accountName}</div>
             <div style={legDate}>{fmtDate(p.from.date)}</div>
             <div style={legDesc} title={p.from.description}>{maskName(p.from.description) || p.from.mode || "—"}</div>
           </div>
-          <FiArrowRight size={16} style={{ color: "var(--text-faint)", flexShrink: 0 }} />
+          <span className="transfer-arrow-badge" aria-hidden="true">
+            <FiArrowRight size={13} />
+          </span>
           <div style={legBox}>
             <div style={legAccount}>{p.to.accountName}</div>
             <div style={legDate}>{fmtDate(p.to.date)}</div>
@@ -235,6 +243,12 @@ export default function Transfers() {
 
   return (
     <div>
+      {notice && (
+        <div className="ui-notice ui-notice--error" role="alert">
+          <span>{notice}</span>
+          <button type="button" className="ui-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message"><FiX size={15} /></button>
+        </div>
+      )}
       {/* ── Summary strip ── */}
       <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", marginBottom: "24px" }}>
         <StatCard
@@ -413,6 +427,16 @@ export default function Transfers() {
           </>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={!!confirmBatch}
+        title="Mark transfers?"
+        message={confirmBatch?.prompt || ''}
+        confirmLabel="Mark as transfers"
+        busy={busy}
+        onConfirm={confirmMarkMany}
+        onCancel={() => !busy && setConfirmBatch(null)}
+      />
     </div>
   );
 }

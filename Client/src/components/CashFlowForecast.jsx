@@ -33,8 +33,8 @@ export default function CashFlowForecast({ accountId, accountIds }) {
       className="cashflow-card"
       style={{
         background: 'var(--surface)',
-        borderRadius: '14px',
-        padding: 'clamp(14px, 3vw, 22px) clamp(14px, 3vw, 24px)',
+        borderRadius: '16px',
+        padding: 'clamp(16px, 3vw, 22px) clamp(16px, 3vw, 24px)',
         border: '1px solid var(--border-color)',
         boxShadow: 'var(--shadow-sm)',
         marginTop: '20px',
@@ -54,21 +54,14 @@ export default function CashFlowForecast({ accountId, accountIds }) {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="ui-segmented" role="group" aria-label="Forecast horizon">
           {[30, 60, 90].map(d => (
             <button
+              type="button"
               key={d}
               onClick={() => setDays(d)}
-              style={{
-                padding: '4px 10px',
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                border: '1px solid var(--border-color)',
-                background: days === d ? 'var(--primary)' : 'var(--surface-2)',
-                color: days === d ? '#fff' : 'var(--text-muted)',
-                cursor: 'pointer',
-              }}
+              className={days === d ? 'active' : undefined}
+              aria-pressed={days === d}
             >
               {d} Days
             </button>
@@ -91,43 +84,43 @@ export default function CashFlowForecast({ accountId, accountIds }) {
           fontWeight: 600,
           color: hasDeficit ? 'var(--danger)' : 'var(--warning)',
         }}>
-          <FiAlertTriangle size={15} flexShrink={0} />
+          <FiAlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>{data.alerts[0]}</span>
         </div>
       )}
 
       {/* Summary metric tiles */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '12px', marginBottom: '18px' }}>
-        <div style={{ background: 'var(--surface-2)', padding: '12px 14px', borderRadius: '10px' }}>
+        <div style={{ background: 'var(--surface-2)', padding: '13px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Current Starting Balance</div>
-          <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
+          <div className="tnum" style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', marginTop: '3px' }}>
             {isAmountMasked() ? MASKED_AMOUNT : fmt.format(data?.startingBalance ?? 0)}
           </div>
         </div>
 
-        <div style={{ background: 'var(--surface-2)', padding: '12px 14px', borderRadius: '10px' }}>
+        <div style={{ background: 'var(--surface-2)', padding: '13px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Lowest Projected Balance</div>
-          <div style={{
-            fontSize: '16px',
+          <div className="tnum" style={{
+            fontSize: '17px',
             fontWeight: 800,
             color: hasDeficit ? 'var(--danger)' : 'var(--text-main)',
-            marginTop: '2px',
+            marginTop: '3px',
           }}>
             {isAmountMasked() ? MASKED_AMOUNT : fmt.format(data?.lowestProjectedBalance ?? 0)}
           </div>
           {data?.lowestBalanceDate && (
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
               on {new Date(data.lowestBalanceDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
             </div>
           )}
         </div>
 
-        <div style={{ background: 'var(--surface-2)', padding: '12px 14px', borderRadius: '10px' }}>
+        <div style={{ background: 'var(--surface-2)', padding: '13px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Est. Daily Spending</div>
-          <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
+          <div className="tnum" style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', marginTop: '3px' }}>
             {isAmountMasked() ? MASKED_AMOUNT : fmt.format(data?.estimatedDailySpend ?? 0)}
           </div>
-          <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>Discretionary baseline</div>
+          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Discretionary baseline</div>
         </div>
       </div>
 
@@ -169,23 +162,24 @@ export default function CashFlowForecast({ accountId, accountIds }) {
                   const item = payload[0].payload;
                   return (
                     <div style={{
-                      background: '#1e1b4b',
-                      color: '#fff',
+                      background: 'var(--surface)',
+                      color: 'var(--text-main)',
+                      border: '1px solid var(--border-color)',
                       padding: '10px 14px',
-                      borderRadius: '8px',
+                      borderRadius: '10px',
                       boxShadow: 'var(--shadow-lg)',
                       fontSize: '12px',
                     }}>
-                      <div style={{ fontWeight: 700, color: '#a5b4fc' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
                         {new Date(item.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                       </div>
-                      <div style={{ fontSize: '14px', fontWeight: 800, color: '#fff', marginTop: '4px' }}>
+                      <div className="tnum" style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
                         Balance: {isAmountMasked() ? MASKED_AMOUNT : fmt.format(item.balance)}
                       </div>
                       {item.events && item.events.length > 0 && (
-                        <div style={{ marginTop: '6px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '6px' }}>
+                        <div style={{ marginTop: '6px', borderTop: '1px solid var(--border-subtle)', paddingTop: '6px' }}>
                           {item.events.map((ev, i) => (
-                            <div key={i} style={{ color: ev.includes('+') ? '#34d399' : '#f87171', fontSize: '11px' }}>
+                            <div key={i} style={{ color: ev.includes('+') ? 'var(--chart-income)' : 'var(--chart-spend)', fontSize: '11px', fontWeight: 600 }}>
                               {ev}
                             </div>
                           ))}

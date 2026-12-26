@@ -44,7 +44,7 @@ internal static class AssistantSummaries
                     return null;
                 var deposits = new DepositService().GetSummary(userId, accountId is { } selectedAccount ? [selectedAccount] : null);
                 var cutoff = today.AddDays(30);
-                var upcoming = deposits.RecurringDeposits.Count(d => d.MaturityDate >= today && d.MaturityDate < cutoff)
+                var upcoming = deposits.RecurringDeposits.Count(d => !d.IsClosed && d.MaturityDate >= today && d.MaturityDate < cutoff)
                     + deposits.FixedDeposits.Count(d => !d.IsMatured && d.MaturityDate >= today && d.MaturityDate < cutoff);
                 return new("Investments", accountId.HasValue ? "Selected account" : "All owned accounts", [
                     new("Total invested", deposits.TotalInvested, true),

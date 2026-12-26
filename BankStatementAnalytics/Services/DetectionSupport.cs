@@ -11,6 +11,8 @@ namespace BankStatementAnalytics.Services
     /// </summary>
     internal sealed class DetectionTxn
     {
+        public long AccountId { get; set; }
+        public string? BankType { get; set; }
         public DateTime TransactionDate { get; set; }
         public decimal Debit { get; set; }
         public decimal Credit { get; set; }
@@ -44,6 +46,8 @@ namespace BankStatementAnalytics.Services
         public static IQueryable<DetectionTxn> ProjectDetection(this IQueryable<Models.BankTransaction> query) =>
             query.Select(t => new DetectionTxn
             {
+                AccountId = t.AccountId,
+                BankType = t.BankType,
                 TransactionDate = t.TransactionDate,
                 Debit = t.Debit,
                 Credit = t.Credit,

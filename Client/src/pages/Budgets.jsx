@@ -1,10 +1,12 @@
 import usePagePreference from '../hooks/usePagePreference';
 import { preferenceValidators } from '../utils/viewPreferences';
 import { useState, useEffect, useCallback } from 'react';
-import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiChevronLeft, FiChevronRight, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Avatar, Drawer, EmptyState, Modal } from "@common/client";
+import './Planning.css';
 import { currencyFormatter as fmt, maskName } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 
@@ -82,18 +84,16 @@ function MonthPicker({ monthsAgo, setMonthsAgo, maxAgo }) {
   const canPrevYear = viewYear > earliest.y;
   const canNextYear = viewYear < curY;
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
-      <button
-        onClick={toggle}
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: '8px',
-          background: 'var(--surface)', border: '1px solid var(--border-color)', borderRadius: '8px',
-          padding: '7px 12px', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)',
-          cursor: 'pointer', minWidth: '150px', justifyContent: 'space-between',
-          fontFamily: 'inherit',
-        }}
-      >
+      <button type="button" onClick={toggle} className="month-picker-btn" aria-expanded={open}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
           <FiCalendar size={14} style={{ color: 'var(--text-muted)' }} /> {selLabel}
         </span>
@@ -136,19 +136,11 @@ function MonthPicker({ monthsAgo, setMonthsAgo, maxAgo }) {
                 const isCur = viewYear === curY && m === curM;
                 return (
                   <button
+                    type="button"
                     key={m}
                     disabled={!enabled}
                     onClick={() => { setMonthsAgo(ago); setOpen(false); }}
-                    style={{
-                      padding: '8px 0', borderRadius: '8px', fontSize: '12px',
-                      fontWeight: isSel ? 800 : 600,
-                      fontFamily: 'inherit',
-                      border: isCur && !isSel ? '1px solid var(--primary)' : '1px solid transparent',
-                      background: isSel ? 'var(--primary)' : enabled ? 'var(--gray-100)' : 'transparent',
-                      color: isSel ? '#fff' : enabled ? 'var(--text-main)' : 'var(--text-faint)',
-                      cursor: enabled ? 'pointer' : 'default',
-                      transition: 'background 0.12s',
-                    }}
+                    className={`month-picker-cell${isSel ? ' is-selected' : ''}${isCur ? ' is-current' : ''}`}
                   >
                     {label}
                   </button>
@@ -184,6 +176,9 @@ export default function Budgets() {
   const [editing, setEditing] = useState(null); // budget being edited
   const [form, setForm] = useState({ category: '', monthlyLimit: '', auto: false });
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   // category → { suggested, avgMonthly, months } from real spending history
   const [suggestions, setSuggestions] = useState({});
   // Drill-down: which budget card is open, and the transactions behind its spend.
@@ -301,7 +296,7 @@ export default function Budgets() {
       .then(() => { setAdding(false); return load(); })
       .catch((err) => {
         console.error(err);
-        alert(err?.response?.data || 'Failed to add budget.');
+        setNotice(typeof err?.response?.data === 'string' ? err.response.data : 'Failed to add budget.');
       })
       .finally(() => setSaving(false));
   };
@@ -312,14 +307,28 @@ export default function Budgets() {
     setSaving(true);
     api.put(`/budgets/${editing.id}`, { category: editing.category, monthlyLimit: limit })
       .then(() => { setEditing(null); return load(); })
-      .catch((err) => { console.error(err); alert('Failed to update budget.'); })
+      .catch((err) => { console.error(err); setNotice('Failed to update budget.'); })
       .finally(() => setSaving(false));
   };
 
-  const remove = (b) => {
-    if (!window.confirm(`Remove the budget for "${b.category}"?`)) return;
-    if (drill?.id === b.id) closeDrill();
-    api.delete(`/budgets/${b.id}`).then(load).catch((err) => console.error(err));
+  const remove = (b) => setConfirmDelete(b);
+
+  const confirmRemove = () => {
+    if (!confirmDelete) return;
+    const target = confirmDelete;
+    setDeleting(true);
+    api.delete(`/budgets/${target.id}`)
+      .then(() => {
+        if (drill?.id === target.id) closeDrill();
+        setConfirmDelete(null);
+        return load();
+      })
+      .catch((err) => {
+        console.error(err);
+        setNotice('Failed to remove budget.');
+        setConfirmDelete(null);
+      })
+      .finally(() => setDeleting(false));
   };
 
   if (loading) {
@@ -335,6 +344,14 @@ export default function Budgets() {
   return (
     <div style={{ display: 'flex', minHeight: '100%' }}>
     <div style={{ ...s.page, flex: 1, minWidth: 0, marginRight: drill && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drillWidth : 0, transition: 'margin-right 0.2s ease' }}>
+      {notice && (
+        <div className="ui-notice ui-notice--error" role="alert">
+          <span>{notice}</span>
+          <button type="button" className="ui-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            <FiX size={15} />
+          </button>
+        </div>
+      )}
       {/* ── Summary ── */}
       <div style={s.statsRow}>
         <StatCard label="Monthly budget" value={fmt.format(totalBudget)} sub="Repeats every month" />
@@ -389,9 +406,9 @@ export default function Budgets() {
           />
         </div>
       ) : (
-        <div style={s.grid}>
+        <div className="planning-grid">
           {budgets.map((b) => {
-            const pct = Math.min(b.percent, 100);
+            const pct = Math.min(Math.max(b.percent, 0), 100);
             const color = meterColor(b.percent, b.overBudget);
             const open = drill?.id === b.id;
             return (
@@ -402,13 +419,7 @@ export default function Budgets() {
                 title={`See the transactions behind ${b.category}`}
                 onClick={() => openDrill(b)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrill(b); } }}
-                style={{
-                  ...s.card,
-                  cursor: 'pointer',
-                  borderColor: open ? 'var(--primary)' : 'var(--border-color)',
-                  boxShadow: open ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-                  transition: 'border-color 0.15s, box-shadow 0.15s',
-                }}
+                className={`planning-card planning-card--interactive${open ? ' planning-card--active' : ''}`}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                   <div style={{ minWidth: 0 }}>
@@ -418,26 +429,26 @@ export default function Budgets() {
                     }}>
                       {b.category}
                     </div>
-                    <div className="tnum" style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    <div className="tnum" style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
                       {fmt.format(b.spent)} of {fmt.format(b.monthlyLimit)}
                     </div>
                   </div>
                   {/* The card itself is the drill-down trigger, so these must not bubble. */}
                   <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-                    <button style={s.iconBtn} title="Edit limit" onClick={(e) => { e.stopPropagation(); setEditing({ ...b }); }}>
-                      <FiEdit2 size={14} />
+                    <button type="button" className="app-icon-btn" title="Edit limit" aria-label={`Edit ${b.category} budget`} onClick={(e) => { e.stopPropagation(); setEditing({ ...b }); }}>
+                      <FiEdit2 size={13} />
                     </button>
-                    <button style={{ ...s.iconBtn, color: 'var(--danger)' }} title="Remove" onClick={(e) => { e.stopPropagation(); remove(b); }}>
-                      <FiTrash2 size={14} />
+                    <button type="button" className="app-icon-btn app-icon-btn--danger" title="Remove" aria-label={`Remove ${b.category} budget`} onClick={(e) => { e.stopPropagation(); remove(b); }}>
+                      <FiTrash2 size={13} />
                     </button>
                   </div>
                 </div>
 
-                {/* Burn-down meter */}
-                <div style={{ height: '10px', background: 'var(--gray-100)', borderRadius: '5px', overflow: 'hidden', margin: '14px 0 8px' }}>
-                  <div style={{
-                    width: `${Math.max(pct, 2)}%`, height: '100%',
-                    background: color, borderRadius: '5px', transition: 'width 0.5s ease',
+                {/* Burn-down meter (shows truly empty track at 0%) */}
+                <div className="ui-progress ui-progress--lg" style={{ margin: '15px 0 9px' }}>
+                  <div className="ui-progress-fill" style={{
+                    width: `${pct > 0 ? Math.max(pct, 2) : 0}%`,
+                    background: color,
                   }} />
                 </div>
 
@@ -450,13 +461,8 @@ export default function Budgets() {
                   </span>
                 </div>
 
-                {/* Drill-down affordance — the whole card is the trigger. */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: '3px', marginTop: '12px',
-                  fontSize: '11.5px', fontWeight: 700,
-                  color: open ? 'var(--primary)' : 'var(--text-faint)',
-                }}>
-                  {open ? 'Hide transactions' : 'View transactions'}
+                <div className="planning-card-footer" style={{ color: open ? 'var(--primary)' : undefined }}>
+                  <span>{open ? 'Hide transactions' : 'View transactions'}</span>
                   <FiChevronRight size={13} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
                 </div>
               </div>
@@ -634,6 +640,17 @@ export default function Budgets() {
           </div>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title="Remove budget?"
+        message={confirmDelete ? `Remove the monthly budget for "${confirmDelete.category}"?` : ''}
+        confirmLabel="Remove"
+        danger
+        busy={deleting}
+        onConfirm={confirmRemove}
+        onCancel={() => !deleting && setConfirmDelete(null)}
+      />
     </div>
   );
 }

@@ -66,22 +66,23 @@ const fmtDate = (d) => {
 
 const toISODate = (d) => d ? d.toISOString().split('T')[0] : null;
 
-/* ─── Custom bar-chart tooltip — deliberately a dark tile in both themes ─── */
+/* ─── Custom bar-chart tooltip — theme-aware popover ─── */
 const ChartTooltip = ({ active, payload, nameFormatter }) => {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   const shownName = nameFormatter ? nameFormatter(d.name) : d.name;
   return (
     <div style={{
-      background: '#1e1b4b', borderRadius: '10px',
+      background: 'var(--surface)', borderRadius: '10px',
+      border: '1px solid var(--border-color)',
       padding: '10px 14px', boxShadow: 'var(--shadow-lg)',
     }}>
-      <p style={{ margin: 0, fontWeight: 700, color: '#fff', fontSize: '13px' }}>{shownName}</p>
-      <p style={{ margin: '4px 0 0', color: '#818cf8', fontWeight: 700, fontSize: '14px' }}>{fmt.format(d.total)}</p>
+      <p style={{ margin: 0, fontWeight: 700, color: 'var(--text-main)', fontSize: '13px' }}>{shownName}</p>
+      <p className="tnum" style={{ margin: '4px 0 0', color: 'var(--primary)', fontWeight: 800, fontSize: '14px' }}>{fmt.format(d.total)}</p>
       {d.count != null && (
-        <p style={{ margin: '2px 0 0', color: '#a5b4fc', fontSize: '11px' }}>{d.count} transactions</p>
+        <p style={{ margin: '2px 0 0', color: 'var(--text-muted)', fontSize: '11px' }}>{d.count} transactions</p>
       )}
-      <p style={{ margin: '6px 0 0', color: '#a5b4fc', fontSize: '10px', opacity: 0.8 }}>Click to view transactions</p>
+      <p style={{ margin: '6px 0 0', color: 'var(--text-faint)', fontSize: '10px' }}>Click to view transactions</p>
     </div>
   );
 };
@@ -153,6 +154,7 @@ export default function Insights() {
   const chartData     = insightsData?.[groupBy] || [];
   const grandTotal    = chartData.reduce((s, x) => s + x.total, 0);
   const topSpend      = chartData[0] || null;
+  const mostFrequent  = chartData.reduce((best, item) => !best || item.count > best.count ? item : best, null);
   const avgSpend      = chartData.length ? grandTotal / chartData.length : 0;
 
   // Synthetic "slice" for the Total Spent tile: the drawer treats it like any other
@@ -170,6 +172,12 @@ export default function Insights() {
   const activeTab     = GROUP_TABS.find(g => g.key === groupBy);
   const groupLabel    = activeTab?.label    ?? '';
   const groupSingular = activeTab?.singular ?? '';
+  const scopeNote = {
+    byCategory: 'Split purchases contribute their assigned amounts to each category.',
+    byMerchant: 'Totals cover the 20 highest-spending merchants with an identified name.',
+    byTag: 'A purchase with multiple tags contributes its full amount to each tag.',
+    byForex: 'Amounts are shown in rupees for purchases with a recorded original currency.',
+  }[groupBy];
 
   // Merchant names are sensitive; category/tag names are not. maskName is a
   // no-op unless name masking is active (Settings → Privacy + eye toggle on).
@@ -211,11 +219,11 @@ export default function Insights() {
       overflow: 'visible',
     },
     card: {
-      background: T.surface, borderRadius: '14px',
-      padding: '20px', border: `1px solid ${T.border}`,
+      background: T.surface, borderRadius: '16px',
+      padding: '22px 24px', border: `1px solid ${T.border}`,
       boxShadow: 'var(--shadow-sm)',
     },
-    cardTitle: { margin: '0 0 18px', fontSize: '13px', fontWeight: 700, color: T.text, letterSpacing: '-0.1px' },
+    cardTitle: { margin: '0 0 18px', fontSize: '16px', fontWeight: 700, color: T.text, letterSpacing: '-0.1px' },
     emptyState: {
       background: T.surface, borderRadius: '14px',
       border: `1px solid ${T.border}`,
@@ -265,8 +273,7 @@ export default function Insights() {
     <>
       <RequestError error={loadError} onRetry={retry} />
       <div style={{ display: 'flex', minHeight: '100%', overflow: 'visible' }}>
-      <RequestError error={loadError} onRetry={retry} />
-      <div style={{ ...s.page, flex: 1, marginRight: trayOpen && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0 }}>
+      <div style={{ ...s.page, flex: 1, minWidth: 0, marginRight: trayOpen && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0 }}>
         <style>{`
           @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
           @keyframes spin    { to { transform: rotate(360deg); } }
@@ -286,7 +293,7 @@ export default function Insights() {
           }
           .ins-charts-grid {
             display: grid;
-            grid-template-columns: 3fr 2fr;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
             gap: 20px;
             margin-bottom: 20px;
             align-items: stretch;
@@ -301,14 +308,18 @@ export default function Insights() {
 
         {/* ── Stat cards — each drills into the rows behind it. "Avg per …" has no
              underlying set of transactions, so it stays a plain tile. ── */}
+        <header style={{ marginBottom: 16 }}>
+          <h1 style={{ margin: 0, fontSize: 22 }}>Spending by {groupSingular.toLowerCase()}</h1>
+          <p style={{ margin: '4px 0 0', color: T.muted, fontSize: 13 }}>{scopeNote}</p>
+        </header>
         <div className="ins-stat-row">
           <StatCard
-            label="Total Spent"
+            label={groupBy === 'byCategory' ? 'Total spending' : 'Total across groups'}
             value={loading ? '—' : fmt.format(grandTotal)}
             sub={loading ? '' : `Across ${chartData.length} ${groupLabel.toLowerCase()}`}
             onClick={chartData.length ? () => handleSliceClick(allSpendItem, 'all') : undefined}
             active={trayOpen && selectedItem?.isAll === true}
-            title="Show every transaction behind this total"
+            title="View all spending transactions in this period"
           />
           <StatCard
             label={`Top ${groupSingular}`}
@@ -325,12 +336,12 @@ export default function Insights() {
             sub={loading ? '' : `${chartData.length} ${groupLabel.toLowerCase()} tracked`}
           />
           <StatCard
-            label="Highest Transaction Count"
-            value={loading || !topSpend ? '—' : (topSpend.count ?? '—')}
-            sub={loading || !topSpend ? '' : `in ${maskLabel(topSpend.name)}`}
+            label="Most transactions"
+            value={loading || !mostFrequent ? '—' : (mostFrequent.count ?? '—')}
+            sub={loading || !mostFrequent ? '' : maskLabel(mostFrequent.name)}
             accent={T.greenSoft}
-            onClick={topSpend ? () => handleSliceClick(topSpend) : undefined}
-            active={trayOpen && !!topSpend && selectedItem?.name === topSpend.name}
+            onClick={mostFrequent ? () => handleSliceClick(mostFrequent) : undefined}
+            active={trayOpen && !!mostFrequent && selectedItem?.name === mostFrequent.name}
             title={`Show the transactions for this ${groupSingular.toLowerCase()}`}
           />
         </div>
@@ -363,12 +374,7 @@ export default function Insights() {
             <div className="ins-charts-grid">
               {/* Bar chart */}
               <div style={s.card}>
-                <p style={s.cardTitle}>
-                  Spend by {groupSingular}
-                  <span style={{ fontWeight: 500, color: T.muted, marginLeft: '6px' }}>
-                    ({chartData.length} {groupLabel.toLowerCase()})
-                  </span>
-                </p>
+                <h2 style={s.cardTitle}>Spending amounts</h2>
                 <div style={{ maxHeight: 420, overflowY: 'auto', overflowX: 'hidden' }}>
                   <ResponsiveContainer width="100%" height={Math.max(260, chartData.length * 38)}>
                     <BarChart data={chartData} layout="vertical" margin={{ left: 8, right: 32, top: 4, bottom: 4 }}>
@@ -390,14 +396,15 @@ export default function Insights() {
 
               {/* Donut chart */}
               <div style={s.card}>
-                <p style={s.cardTitle}>Distribution</p>
+                <h2 style={s.cardTitle}>Share of spending</h2>
                 <div style={{ position: 'relative' }}>
                   <ResponsiveContainer width="100%" height={260}>
                     <PieChart>
                       <Pie
                         data={chartData} cx="50%" cy="45%"
-                        innerRadius={72} outerRadius={108}
-                        dataKey="total" nameKey="name" paddingAngle={2}
+                        innerRadius={70} outerRadius={106}
+                        dataKey="total" nameKey="name" paddingAngle={chartData.length > 1 ? 2 : 0}
+                        isAnimationActive={false}
                         onClick={(data) => handleSliceClick(data)}
                         style={{ cursor: 'pointer' }}
                       >
@@ -437,7 +444,7 @@ export default function Insights() {
             {/* Breakdown table */}
             <div style={s.card}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-                <p style={{ ...s.cardTitle, margin: 0 }}>Full Breakdown</p>
+                <h2 style={{ ...s.cardTitle, margin: 0 }}>{groupSingular} breakdown</h2>
                 <button
                   className="btn"
                   onClick={handleExportBreakdown}
@@ -452,7 +459,7 @@ export default function Insights() {
                 <thead>
                   <tr>
                     <th style={s.th(false)}>#</th>
-                    <th style={s.th(false)}>Name</th>
+                    <th style={s.th(false)}>{groupSingular}</th>
                     <th style={s.th(true)}>Transactions</th>
                     <th style={s.th(true)}>Total Spend</th>
                     <th style={s.th(true)} />
@@ -462,7 +469,7 @@ export default function Insights() {
                 <tbody>
                   {chartData.map((item, i) => {
                     const share = grandTotal > 0 ? (item.total / grandTotal) * 100 : 0;
-                    const barW  = `${Math.max(share, 2).toFixed(1)}%`;
+                    const barW  = `${share > 0 ? Math.max(share, 2).toFixed(1) : '0'}%`;
                     return (
                       <tr
                         key={i}
@@ -477,7 +484,10 @@ export default function Insights() {
                           </span>
                         </td>
                         <td style={s.td(false)}>
-                          <span style={{ fontWeight: 700, color: T.text }}>{maskLabel(item.name)}</span>
+                          <button type="button" onClick={event => { event.stopPropagation(); handleSliceClick(item); }}
+                            style={{ padding: 0, border: 0, background: 'transparent', font: 'inherit', fontWeight: 700, color: T.indigo, textAlign: 'left', cursor: 'pointer' }}>
+                            {maskLabel(item.name)}
+                          </button>
                         </td>
                         <td className="tnum" style={{ ...s.td(true), color: T.muted }}>
                           {item.count != null ? item.count.toLocaleString('en-IN') : '—'}
@@ -486,11 +496,10 @@ export default function Insights() {
                           {fmt.format(item.total)}
                         </td>
                         <td style={{ ...s.td(false), width: '120px' }}>
-                          <div style={{ height: '6px', background: T.borderSub, borderRadius: '4px', overflow: 'hidden', minWidth: '80px' }}>
-                            <div style={{
-                              width: barW, height: '100%',
+                          <div className="ui-progress ui-progress--sm" style={{ minWidth: '80px' }}>
+                            <div className="ui-progress-fill" style={{
+                              width: barW,
                               background: palette[i % palette.length],
-                              borderRadius: '4px', transition: 'width 0.5s ease',
                             }} />
                           </div>
                         </td>

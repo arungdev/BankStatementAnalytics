@@ -1,10 +1,12 @@
 import usePagePreference from '../hooks/usePagePreference';
 import { preferenceValidators } from '../utils/viewPreferences';
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { FiRefreshCw, FiLock, FiCheckCircle, FiClock, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import { FiRefreshCw, FiLock, FiCheckCircle, FiClock, FiEdit2, FiTrash2, FiChevronRight, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Avatar, Drawer, EmptyState } from "@common/client";
+import './Planning.css';
 import { currencyFormatter as fmt } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 import { useAccount } from '../context/useAccount';
@@ -96,6 +98,8 @@ export default function Investments() {
   const [loadingTxns, setLoadingTxns] = useState(false);
   const [form, setForm] = useState(null);           // editable metadata
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   // Reloads on mount and whenever the selected account changes (accountParams is
   // the dependency behind `load`).
@@ -147,18 +151,22 @@ export default function Investments() {
     })
       .then(load)
       .then(() => closeDrawer())
-      .catch((err) => { console.error(err); alert('Failed to save details.'); })
+      .catch((err) => { console.error(err); setNotice('Failed to save deposit details.'); })
       .finally(() => setSaving(false));
   };
 
   const resetMeta = () => {
     if (!selected) return;
-    if (!window.confirm('Clear the saved details for this deposit?')) return;
+    setConfirmReset(true);
+  };
+
+  const confirmResetMeta = () => {
+    if (!selected) return;
     setSaving(true);
     api.delete('/deposits', { params: { kind: selected.kind, matchKey: selected.matchKey } })
       .then(load)
-      .then(() => closeDrawer())
-      .catch((err) => console.error(err))
+      .then(() => { setConfirmReset(false); closeDrawer(); })
+      .catch((err) => { console.error(err); setNotice('Failed to clear saved details.'); setConfirmReset(false); })
       .finally(() => setSaving(false));
   };
 
@@ -173,14 +181,21 @@ export default function Investments() {
 
   const rds = data?.recurringDeposits ?? [];
   const fds = data?.fixedDeposits ?? [];
+  const activeRdCount = rds.filter(r => !r.isClosed).length;
   const empty = rds.length === 0 && fds.length === 0;
 
   return (
     <div style={{ ...s.page, marginRight: selected && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0, transition: 'margin-right 0.2s ease' }}>
+      {notice && (
+        <div className="ui-notice ui-notice--error" role="alert">
+          <span>{notice}</span>
+          <button type="button" className="ui-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message"><FiX size={15} /></button>
+        </div>
+      )}
       {/* ── Stat cards ── */}
-      <div style={s.statsRow}>
+      <div className="stats-grid-responsive">
         <StatCard label="Total invested" value={fmt.format(data?.totalInvested ?? 0)} accent={T.indigoSoft} sub="RD contributions + FD principal" />
-        <StatCard label="Monthly RD commitment" value={fmt.format(data?.monthlyRdCommitment ?? 0)} valueColor="var(--stat-tile-label)" sub={`${data?.rdPlanCount ?? 0} recurring deposit${(data?.rdPlanCount ?? 0) === 1 ? '' : 's'}`} />
+        <StatCard label="Monthly RD commitment" value={fmt.format(data?.monthlyRdCommitment ?? 0)} valueColor="var(--stat-tile-label)" sub={`${activeRdCount} active recurring deposit${activeRdCount === 1 ? '' : 's'}`} />
         <StatCard label="Fixed deposits" value={fmt.format(data?.totalFdPrincipal ?? 0)} valueColor="#38bdf8" sub={`${data?.activeFdCount ?? 0} active`} />
         <StatCard label="FD returns received" value={fmt.format(data?.totalFdReturns ?? 0)} valueColor="#34d399" sub="Matured / interest credited" />
       </div>
@@ -194,25 +209,29 @@ export default function Investments() {
           {/* ── Recurring Deposits ── */}
           <div style={s.card}>
             <p style={s.cardTitle}>Recurring Deposits</p>
-            <p style={s.cardSub}>{fmt.format(data.monthlyRdCommitment)}/month across {rds.length} plan{rds.length === 1 ? '' : 's'}</p>
+            <p style={s.cardSub}>{fmt.format(data.monthlyRdCommitment)}/month across {activeRdCount} active plan{activeRdCount === 1 ? '' : 's'}</p>
             {rds.length === 0 ? (
               <EmptyState icon="🔁" title="No RDs" subtitle="No recurring-deposit installments found." compact />
             ) : (
               <div>
-                {rds.map((r, i) => (
-                  <div key={r.matchKey} style={s.row(i === rds.length - 1)} onClick={() => openDeposit('RD', r)} title="View & edit">
-                    <div style={s.iconBox(T.indigoDim, T.indigo)}><FiRefreshCw size={16} /></div>
+                {rds.map((r) => (
+                  <div key={r.matchKey} className="deposit-row" role="button" tabIndex={0} onClick={() => openDeposit('RD', r)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDeposit('RD', r); } }} title="View & edit">
+                    <div style={s.iconBox(r.isClosed ? T.greenDim : T.indigoDim, r.isClosed ? T.green : T.indigo)}>
+                      {r.isClosed ? <FiCheckCircle size={16} /> : <FiRefreshCw size={16} />}
+                    </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ margin: 0, fontSize: '13px', fontWeight: 700, color: T.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {r.name}
                       </p>
                       <p style={{ margin: '2px 0 0', fontSize: '11px', color: T.muted }}>
-                        {r.installmentsPaid} paid · {fmt.format(r.totalInvested)} so far · next ~{fmtDate(r.nextInstallmentDate)}
+                        {r.isClosed
+                          ? `Closed ${fmtDate(r.closedOn)} · ${r.installmentsPaid} installments paid`
+                          : `${r.installmentsPaid} paid · ${fmt.format(r.totalInvested)} so far · next ~${fmtDate(r.nextInstallmentDate)}`}
                       </p>
-                      {r.progressPct != null && (
+                      {!r.isClosed && r.progressPct != null && (
                         <div style={{ marginTop: '7px' }}>
-                          <div style={{ height: '5px', borderRadius: '999px', background: T.borderSub, overflow: 'hidden' }}>
-                            <div style={{ width: `${r.progressPct}%`, height: '100%', background: T.indigo }} />
+                          <div className="ui-progress ui-progress--sm">
+                            <div className="ui-progress-fill" style={{ width: `${Math.max(0, Math.min(100, r.progressPct))}%`, background: T.indigo }} />
                           </div>
                           <p style={{ margin: '3px 0 0', fontSize: '10px', color: T.faint }}>
                             {r.installmentsPaid} of {r.termMonths} installments · {r.monthsRemaining} left
@@ -221,7 +240,8 @@ export default function Investments() {
                         </div>
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: T.indigo, flexShrink: 0 }}>{fmt.format(r.monthlyAmount)}</p>
+                    <p className="tnum" style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: T.indigo, flexShrink: 0 }}>{fmt.format(r.isClosed ? r.totalInvested : r.monthlyAmount)}</p>
+                    <FiChevronRight size={15} className="deposit-row-chevron" />
                   </div>
                 ))}
               </div>
@@ -236,8 +256,8 @@ export default function Investments() {
               <EmptyState icon="🔒" title="No FDs" subtitle="No fixed-deposit transactions found." compact />
             ) : (
               <div>
-                {fds.map((f, i) => (
-                  <div key={f.matchKey} style={s.row(i === fds.length - 1)} onClick={() => openDeposit('FD', f)} title="View & edit">
+                {fds.map((f) => (
+                  <div key={f.matchKey} className="deposit-row" role="button" tabIndex={0} onClick={() => openDeposit('FD', f)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDeposit('FD', f); } }} title="View & edit">
                     <div style={s.iconBox(f.isMatured ? T.greenDim : T.indigoDim, f.isMatured ? T.green : T.indigo)}>
                       {f.isMatured ? <FiCheckCircle size={16} /> : <FiLock size={16} />}
                     </div>
@@ -258,9 +278,10 @@ export default function Investments() {
                         </p>
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: f.isMatured ? T.green : T.text, flexShrink: 0 }}>
+                    <p className="tnum" style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: f.isMatured ? T.green : T.text, flexShrink: 0 }}>
                       {fmt.format(f.principal > 0 ? f.principal : f.returns)}
                     </p>
+                    <FiChevronRight size={15} className="deposit-row-chevron" />
                   </div>
                 ))}
               </div>
@@ -291,7 +312,7 @@ export default function Investments() {
               <div style={{ color: T.faint, fontSize: '12px', textAlign: 'center' }}>
                 {selected.kind === 'FD'
                   ? `Placed ${fmtDate(selected.placedOn)}${selected.isMatured ? ` · matured` : ''}`
-                  : `${selected.installmentsPaid} installments of ${fmt.format(selected.monthlyAmount)} · since ${fmtDate(selected.firstInstallmentDate)}`}
+                  : `${selected.installmentsPaid} installments of ${fmt.format(selected.monthlyAmount)} · since ${fmtDate(selected.firstInstallmentDate)}${selected.isClosed ? ` · closed ${fmtDate(selected.closedOn)}` : ''}`}
               </div>
             </div>
 
@@ -368,6 +389,17 @@ export default function Investments() {
           </>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Clear deposit details?"
+        message="Remove the saved nickname, rate, maturity date, and note for this deposit?"
+        confirmLabel="Clear details"
+        danger
+        busy={saving}
+        onConfirm={confirmResetMeta}
+        onCancel={() => !saving && setConfirmReset(false)}
+      />
     </div>
   );
 }

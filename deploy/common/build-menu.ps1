@@ -17,7 +17,7 @@ Write-Host ''
 Write-Host 'What do you want to build?'
 Write-Host '  [1] Standalone app EXE  - one app file, saved in the Publish folder'
 Write-Host '  [2] Build packages      - installer EXE plus portable and cloud packages'
-Write-Host '  [3] Update installed app - build, then run setup for Program Files (admin needed)'
+Write-Host '  [3] Update installed app - fast DLL deploy to Program Files (no setup EXE, admin needed)'
 Write-Host '  [0] Exit'
 $buildType = Read-BuildChoice 'Type 1, 2 or 3, then press Enter (Enter selects option 1)' @('0','1','2','3') '1'
 if ($buildType -eq '0') { return }
@@ -44,8 +44,11 @@ if ($mode -eq '0') { return }
 $selection = @{ ProjectRoot=$ProjectRoot; ConfigFile=$ConfigFile; Publish=($mode -eq '2') }
 if ($buildType -eq '3') {
     $selection.KeepVersion = $true
+    $selection.ExportImage = $false
+    $selection.Offline = $false
+    $selection.DeployMode = 'LocalDll'
     Write-Host "Update version: $current (current project version)"
-    Write-Host 'Only the installer needed to update the installed app will be built.'
+    Write-Host 'Fast in-device deploy: builds changed DLLs/web assets and updates Program Files directly (no Inno Setup).'
 } else {
     Write-Host '1 = Keep current version, 2 = Next unused version when publishing, 3 = Enter version'
     $defaultVersion = if ($mode -eq '2') { '2' } else { '1' }
@@ -65,20 +68,15 @@ if ($buildType -eq '3') {
 if ($mode -eq '2') { Write-Host 'Publishing uses your existing docker login. If needed, run docker login before this build.' }
 $versionDescription = if ($selection.Version) { $selection.Version } elseif ($selection.KeepVersion) { $current } else { "next unused, starting at $current" }
 if ($buildType -eq '3') {
-    Write-Host "`nBuild and install version $versionDescription to C:\Program Files\Bank Statement Analytics?"
+    Write-Host "`nFast-deploy DLLs for version $versionDescription to C:\Program Files\$($config.ProductName) (no Inno Setup)?"
 } else {
     Write-Host "`nVersion: $versionDescription | Upload: $($selection.Publish) | Image TAR: $($selection.ExportImage) | Offline ZIP: $($selection.Offline)"
 }
 if ($selection.Publish -and $selection.KeepVersion) { Write-Host 'An existing published tag will be rejected; it will not be overwritten.' }
 if ((Read-BuildChoice 'Start build? (sample: y; Enter=y)' @('y','n') 'y') -eq 'n') { return }
 if ($PlanOnly) { return $selection }
-& "$PSScriptRoot/build-release.ps1" @selection
 if ($buildType -eq '3') {
-    if ($selection.Publish) { throw 'Choose a local build to install your update. Publishing is not supported for this option.' }
-    $installVersion = if ($selection.Version) { $selection.Version } else { $current }
-    $installer = Join-Path $ProjectRoot "Setup\Candidates\$installVersion\BankStatementAnalytics-Setup-$installVersion.exe"
-    if (-not (Test-Path -LiteralPath $installer)) { throw "Build finished, but the installer was not found: $installer" }
-    Write-Host "`nStarting setup for C:\Program Files\Bank Statement Analytics. Approve the Windows administrator prompt to install the update."
-    $setup = Start-Process -FilePath $installer -Verb RunAs -Wait -PassThru
-    if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)." }
+    & "$PSScriptRoot/deploy-local.ps1" -ProjectRoot $ProjectRoot -ConfigFile $ConfigFile
+    return
 }
+& "$PSScriptRoot/build-release.ps1" @selection

@@ -66,6 +66,7 @@ namespace BankStatementAnalytics.Services
                     Date = t.TransactionDate,
                     Merchant = merchant,
                     Category = t.Category,
+                    AccountId = t.AccountId,
                     TransactionRef = t.BankReference
                 });
             }
@@ -117,6 +118,7 @@ namespace BankStatementAnalytics.Services
         public DateTime Date { get; set; }
         public string? Merchant { get; set; }
         public string? Category { get; set; }
+        public long? AccountId { get; set; }
         public string? TransactionRef { get; set; }
     }
 }

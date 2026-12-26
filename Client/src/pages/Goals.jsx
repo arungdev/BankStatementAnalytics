@@ -1,10 +1,12 @@
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from '../components/RequestError';
 import { useState, useCallback, useMemo } from "react";
-import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiDollarSign } from "react-icons/fi";
+import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiDollarSign, FiX } from "react-icons/fi";
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Modal, EmptyState, Badge, Button } from '@common/client';
+import './Planning.css';
 import { currencyFormatter as fmt, isAmountMasked, MASKED_AMOUNT } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 
@@ -16,6 +18,10 @@ export default function Goals() {
   const [editingGoal, setEditingGoal] = useState(null);
   const [contributeGoal, setContributeGoal] = useState(null);
   const [contribAmount, setContribAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [formState, setFormState] = useState({
     name: '',
     targetAmount: '',
@@ -34,6 +40,7 @@ export default function Goals() {
 
   const openCreateModal = () => {
     setEditingGoal(null);
+    setFormError(null);
     setFormState({
       name: '',
       targetAmount: '',
@@ -47,6 +54,7 @@ export default function Goals() {
 
   const openEditModal = (g) => {
     setEditingGoal(g);
+    setFormError(null);
     setFormState({
       name: g.name,
       targetAmount: g.targetAmount,
@@ -60,45 +68,68 @@ export default function Goals() {
 
   const handleSaveGoal = async (e) => {
     e.preventDefault();
-    const payload = {
-      name: formState.name,
-      targetAmount: parseFloat(formState.targetAmount) || 0,
-      currentSaved: parseFloat(formState.currentSaved) || 0,
-      targetDate: formState.targetDate ? formState.targetDate : null,
-      category: formState.category,
-      notes: formState.notes,
-    };
-
-    if (editingGoal) {
-      await api.put(`/goals/${editingGoal.id}`, payload);
-    } else {
-      await api.post('/goals', payload);
+    setSaving(true);
+    setFormError(null);
+    try {
+      const payload = {
+        name: formState.name.trim(),
+        targetAmount: parseFloat(formState.targetAmount) || 0,
+        currentSaved: parseFloat(formState.currentSaved) || 0,
+        targetDate: formState.targetDate ? formState.targetDate : null,
+        category: formState.category,
+        notes: formState.notes,
+      };
+      if (editingGoal) {
+        await api.put(`/goals/${editingGoal.id}`, payload);
+      } else {
+        await api.post('/goals', payload);
+      }
+      setModalOpen(false);
+      loadData();
+    } catch (err) {
+      setFormError(err?.response?.data?.message || 'Could not save this goal. Please try again.');
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
-    loadData();
   };
 
-  const handleDeleteGoal = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this savings goal?')) return;
-    await api.delete(`/goals/${id}`);
-    loadData();
+  const handleDeleteGoal = (goal) => setConfirmDelete(goal);
+
+  const confirmDeleteGoal = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/goals/${confirmDelete.id}`);
+      setConfirmDelete(null);
+      loadData();
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleAddContribution = async (e) => {
     e.preventDefault();
     const amt = parseFloat(contribAmount);
     if (!amt || amt <= 0) return;
-
-    await api.post(`/goals/${contributeGoal.id}/contribute`, { amount: amt });
-    setContributeGoal(null);
-    setContribAmount('');
-    loadData();
+    setSaving(true);
+    setFormError(null);
+    try {
+      await api.post(`/goals/${contributeGoal.id}/contribute`, { amount: amt });
+      setContributeGoal(null);
+      setContribAmount('');
+      loadData();
+    } catch (err) {
+      setFormError(err?.response?.data?.message || 'Could not add savings. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const completedCount = useMemo(() => goals.filter(g => g.percent >= 100).length, [goals]);
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100%' }}>
+    <div className="planning-page">
+      <RequestError error={loadError} onRetry={loadData} />
       {/* Top stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '16px', marginBottom: '24px' }}>
         <StatCard
@@ -150,26 +181,16 @@ export default function Goals() {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '18px' }}>
+        <div className="planning-grid">
           {goals.map(g => {
             const isDone = g.percent >= 100;
-            const meterColor = isDone ? 'var(--success)' : g.percent >= 75 ? '#38bdf8' : 'var(--primary)';
+            const meterColor = isDone ? 'var(--success)' : g.percent >= 75 ? '#0ea5e9' : 'var(--primary)';
             return (
               <div
                 key={g.id}
-                style={{
-                  background: 'var(--surface)',
-                  borderRadius: '14px',
-                  padding: '22px',
-                  border: '1px solid var(--border-color)',
-                  boxShadow: 'var(--shadow-sm)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  position: 'relative',
-                }}
+                className={`planning-card${isDone ? ' planning-card--done' : ''}`}
+                style={{ justifyContent: 'space-between' }}
               >
-      <RequestError error={loadError} onRetry={loadData} />
                 <div>
                   {/* Top line: Name + Category badge + Actions */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', marginBottom: '14px' }}>
@@ -194,20 +215,22 @@ export default function Goals() {
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                       <button
+                        type="button"
                         onClick={() => openEditModal(g)}
-                        className="btn icon"
-                        style={{ width: '28px', height: '28px', borderRadius: '6px', color: 'var(--text-muted)', border: '1px solid var(--border-color)' }}
+                        className="app-icon-btn"
                         title="Edit goal"
+                        aria-label={`Edit ${g.name}`}
                       >
                         <FiEdit2 size={13} />
                       </button>
                       <button
-                        onClick={() => handleDeleteGoal(g.id)}
-                        className="btn icon"
-                        style={{ width: '28px', height: '28px', borderRadius: '6px', color: 'var(--danger)', border: '1px solid var(--border-color)' }}
+                        type="button"
+                        onClick={() => handleDeleteGoal(g)}
+                        className="app-icon-btn app-icon-btn--danger"
                         title="Delete goal"
+                        aria-label={`Delete ${g.name}`}
                       >
                         <FiTrash2 size={13} />
                       </button>
@@ -215,24 +238,22 @@ export default function Goals() {
                   </div>
 
                   {/* Amounts row */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '10px' }}>
+                    <span className="tnum" style={{ fontSize: '21px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
                       {isAmountMasked() ? MASKED_AMOUNT : fmt.format(g.currentSaved)}
                     </span>
-                    <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                    <span className="tnum" style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
                       of {isAmountMasked() ? MASKED_AMOUNT : fmt.format(g.targetAmount)}
                     </span>
                   </div>
 
-                  {/* Progress Bar */}
-                  <div style={{ height: '8px', background: 'var(--surface-2)', borderRadius: '6px', overflow: 'hidden', marginBottom: '14px' }}>
+                  {/* Progress Bar (accurate 0% width) */}
+                  <div className="ui-progress ui-progress--lg" style={{ marginBottom: '12px' }}>
                     <div
+                      className="ui-progress-fill"
                       style={{
-                        height: '100%',
-                        width: `${Math.min(100, Math.max(g.percent, 3))}%`,
+                        width: `${g.percent > 0 ? Math.min(100, Math.max(g.percent, 2)) : 0}%`,
                         background: meterColor,
-                        borderRadius: '6px',
-                        transition: 'width 0.4s ease',
                       }}
                     />
                   </div>
@@ -263,25 +284,12 @@ export default function Goals() {
                 {/* Bottom button: Add Contribution */}
                 <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
                   <button
+                    type="button"
+                    className="planning-action-btn"
                     onClick={() => {
+                      setFormError(null);
                       setContributeGoal(g);
                       setContribAmount('');
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      color: 'var(--text-main)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      transition: 'all 0.15s ease',
                     }}
                   >
                     <FiDollarSign size={14} style={{ color: 'var(--success)' }} />
@@ -302,7 +310,13 @@ export default function Goals() {
         subtitle="Track your target amount and target completion date."
         width={480}
       >
-        <form onSubmit={handleSaveGoal} style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '8px' }}>
+        <form onSubmit={handleSaveGoal} className="planning-form">
+          {formError && (
+            <div className="ui-notice ui-notice--error" role="alert" style={{ marginBottom: 0 }}>
+              <span>{formError}</span>
+              <button type="button" className="ui-notice-close" onClick={() => setFormError(null)} aria-label="Dismiss error"><FiX size={14} /></button>
+            </div>
+          )}
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
               Goal Name *
@@ -438,8 +452,8 @@ export default function Goals() {
             <Button variant="secondary" onClick={() => setModalOpen(false)} type="button">
               Cancel
             </Button>
-            <Button type="submit">
-              {editingGoal ? 'Update Goal' : 'Create Goal'}
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving…' : editingGoal ? 'Update Goal' : 'Create Goal'}
             </Button>
           </div>
         </form>
@@ -453,7 +467,13 @@ export default function Goals() {
         subtitle="Log an addition towards this goal."
         width={400}
       >
-        <form onSubmit={handleAddContribution} style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '8px' }}>
+        <form onSubmit={handleAddContribution} className="planning-form">
+          {formError && (
+            <div className="ui-notice ui-notice--error" role="alert" style={{ marginBottom: 0 }}>
+              <span>{formError}</span>
+              <button type="button" className="ui-notice-close" onClick={() => setFormError(null)} aria-label="Dismiss error"><FiX size={14} /></button>
+            </div>
+          )}
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
               Amount to Add (₹) *
@@ -482,12 +502,23 @@ export default function Goals() {
             <Button variant="secondary" onClick={() => setContributeGoal(null)} type="button">
               Cancel
             </Button>
-            <Button type="submit">
-              Add to Goal
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Adding…' : 'Add to Goal'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title="Delete savings goal?"
+        message={confirmDelete ? `Delete "${confirmDelete.name}"? This cannot be undone.` : ''}
+        confirmLabel="Delete"
+        danger
+        busy={deleting}
+        onConfirm={confirmDeleteGoal}
+        onCancel={() => !deleting && setConfirmDelete(null)}
+      />
     </div>
   );
 }

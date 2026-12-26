@@ -9,6 +9,8 @@ import { currencyFormatter, maskName } from "../utils/format";
 import { usePrivacy } from "../context/usePrivacy";
 import { Avatar, Badge, Drawer, EmptyState, Modal, Tabs } from "@common/client";
 import StatCard from "../components/StatCard";
+import ConfirmDialog from "../components/ConfirmDialog";
+import "./Planning.css";
 
 const fmtDate = (d) =>
   new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -47,6 +49,9 @@ export default function Bills() {
   const [selectedKind, setSelectedKind] = useState("bill"); // "bill" | "suggestion"
   const [billTxns, setBillTxns] = useState([]);
   const [loadingTxns, setLoadingTxns] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [drawerWidth, setDrawerWidth] = usePagePreference('bills', 'drawerWidth', 450, { validate: preferenceValidators.width });
 
   const load = useCallback(() => {
@@ -85,7 +90,7 @@ export default function Bills() {
       .then(load)
       .catch((err) => {
         console.error(err);
-        alert("Failed to add bill.");
+        setNotice("Failed to add bill.");
       });
   };
 
@@ -125,12 +130,16 @@ export default function Bills() {
     setBillTxns([]);
   };
 
-  const deleteBill = (bill) => {
-    if (!window.confirm(`Remove the reminder for "${bill.name}"?`)) return;
+  const deleteBill = (bill) => setConfirmDelete(bill);
+
+  const confirmDeleteBill = () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
     api
-      .delete(`/bills/${bill.id}`)
-      .then(load)
-      .catch((err) => console.error(err));
+      .delete(`/bills/${confirmDelete.id}`)
+      .then(() => { setConfirmDelete(null); return load(); })
+      .catch((err) => { console.error(err); setNotice("Failed to remove bill."); setConfirmDelete(null); })
+      .finally(() => setDeleting(false));
   };
 
   const openAdd = () =>
@@ -139,7 +148,7 @@ export default function Bills() {
   const saveEdit = () => {
     const name = (editing.name || "").trim();
     if (!name) {
-      alert("Please enter a name for the bill.");
+      setNotice("Please enter a name for the bill.");
       return;
     }
     const payload = {
@@ -159,7 +168,7 @@ export default function Bills() {
       })
       .catch((err) => {
         console.error(err);
-        alert(editing.isNew ? "Failed to add bill." : "Failed to update bill.");
+        setNotice(editing.isNew ? "Failed to add bill." : "Failed to update bill.");
       });
   };
 
@@ -248,6 +257,12 @@ export default function Bills() {
         }
       `}</style>
 
+      {notice && (
+        <div className="ui-notice ui-notice--error" role="alert">
+          <span>{notice}</span>
+          <button type="button" className="ui-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message"><FiX size={15} /></button>
+        </div>
+      )}
       {/* ── Summary strip ── */}
       {bills.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px", marginBottom: "24px" }}>
@@ -302,9 +317,13 @@ export default function Bills() {
               return (
                 <div
                   key={b.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => (isCardBill(b) ? navigate("/") : openBill(b))}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); isCardBill(b) ? navigate("/") : openBill(b); } }}
                   title={isCardBill(b) ? "View card summary" : "View transactions"}
-                  style={{ ...cardBase, borderLeft: `4px solid ${urgent ? "var(--danger)" : "var(--warning)"}` }}
+                  className="planning-card planning-card--interactive bill-card"
+                  style={{ borderLeft: `4px solid ${urgent ? "var(--danger)" : "var(--warning)"}` }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "14px" }}>
                     <Avatar name={maskName(b.name)} />
@@ -347,10 +366,7 @@ export default function Bills() {
             }
           />
         ) : (
-          <div style={{
-            background: "var(--surface)", border: "1px solid var(--border-color)",
-            borderRadius: "14px", boxShadow: "var(--shadow-sm)", overflow: "hidden",
-          }}>
+          <div className="bill-table-card">
             <div className="bill-head">
               <span>Bill</span>
               <span className="bill-col-day" style={{ textAlign: "center" }}>Due day</span>
@@ -426,14 +442,12 @@ export default function Bills() {
               return (
                 <div
                   key={s.matchKey}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openSuggestion(s)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSuggestion(s); } }}
                   title="View transactions"
-                  style={{
-                    ...cardBase,
-                    border: `1px dashed ${active ? "var(--primary)" : "var(--border-color)"}`,
-                    background: active ? "var(--primary-light)" : "var(--surface)",
-                    borderLeft: `1px dashed ${active ? "var(--primary)" : "var(--border-color)"}`,
-                  }}
+                  className={`planning-card planning-card--interactive planning-card--dashed bill-card${active ? ' planning-card--active' : ''}`}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "14px" }}>
                     <Avatar name={maskName(s.name)} />
@@ -504,8 +518,11 @@ export default function Bills() {
               {subscriptions.map((s) => (
                 <div
                   key={s.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openBill(s)}
-                  style={{ ...cardBase, cursor: "pointer" }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBill(s); } }}
+                  className="planning-card planning-card--interactive bill-card"
                   title="Click to view payment history"
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
@@ -662,18 +679,20 @@ export default function Bills() {
           </>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title="Remove bill reminder?"
+        message={confirmDelete ? `Remove the reminder for "${confirmDelete.name}"?` : ''}
+        confirmLabel="Remove"
+        danger
+        busy={deleting}
+        onConfirm={confirmDeleteBill}
+        onCancel={() => !deleting && setConfirmDelete(null)}
+      />
     </div>
   );
 }
-
-const cardBase = {
-  border: "1px solid var(--border-color)",
-  borderRadius: "14px",
-  padding: "18px",
-  background: "var(--surface)",
-  boxShadow: "var(--shadow-sm)",
-  cursor: "pointer",
-};
 
 const metaChip = {
   display: "inline-flex",

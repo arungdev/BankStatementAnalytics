@@ -111,9 +111,21 @@
        Note a plain `<Content Remove="wwwroot\**"/>` INSIDE this target does not work as a reset:
        inside a target a wildcard Remove is expanded against the file system, so entries whose files
        Vite just deleted match nothing and survive. -->
-  <Target Name="BuildReactClient" BeforeTargets="Build;ResolveProjectStaticWebAssets" Condition="'$(Configuration)' == 'Release' And '$(SkipClientBuild)' != 'true'">
-    <Message Importance="high" Text="Installing npm dependencies and building React client..." />
-    <Exec Command="npm ci" WorkingDirectory="..\Client" />
+  <ItemGroup Condition="'$(ReuseClientDependencies)' == 'true'">
+    <ClientInstallInput Include="..\Client\package.json;..\Client\package-lock.json;..\Client\vendor\common-client\package.json" />
+    <ClientInstallInput Include="..\Client\.npmrc" Condition="Exists('..\Client\.npmrc')" />
+  </ItemGroup>
+  <Target Name="RestoreClientDependencies"
+          Condition="'$(ReuseClientDependencies)' == 'true'"
+          Inputs="@(ClientInstallInput)"
+          Outputs="..\Client\node_modules\.package-lock.json;..\Client\node_modules\.bin\vite.cmd">
+    <Exec Command="npm ci --prefer-offline" WorkingDirectory="..\Client" />
+    <Touch Files="..\Client\node_modules\.package-lock.json" AlwaysCreate="false" Condition="Exists('..\Client\node_modules\.package-lock.json')" />
+  </Target>
+  <Target Name="BuildReactClient" BeforeTargets="Build;ResolveProjectStaticWebAssets" Condition="'$(Configuration)' == 'Release' And '$(SkipClientBuild)' != 'true'"
+          DependsOnTargets="RestoreClientDependencies">
+    <Exec Command="npm ci --prefer-offline" WorkingDirectory="..\Client" Condition="'$(ReuseClientDependencies)' != 'true'" />
+    <Message Importance="high" Text="Building React client..." />
     <Exec Command="npm run build" WorkingDirectory="..\Client" />
     <!-- Glob wwwroot only now that Vite has written it (the evaluation-time glob was suppressed
          above). Item operations inside a target run at execution time, so this sees exactly the

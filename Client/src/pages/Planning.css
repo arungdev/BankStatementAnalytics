@@ -1,0 +1,380 @@
+/* Shared polished layout & interaction styles for Budgets, Goals, Bills, Investments, Transfers */
+
+.planning-page {
+  background: var(--bg);
+  min-height: 100%;
+}
+
+.planning-stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.planning-stats-row > .stat-card {
+  min-width: 0;
+  width: 100%;
+}
+
+.planning-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.planning-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.015em;
+}
+
+.planning-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 680px;
+}
+
+.planning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+
+.planning-grid--wide {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+.planning-card {
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.planning-card--interactive {
+  cursor: pointer;
+}
+
+.planning-card--interactive:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.planning-card--active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-light), var(--shadow-md);
+}
+
+.planning-card--done {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-color));
+}
+
+.planning-card--dashed {
+  border-style: dashed;
+}
+
+.planning-card--dashed.planning-card--active {
+  background: var(--primary-light);
+  border-style: solid;
+}
+
+.planning-card-footer {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.planning-card--interactive:hover .planning-card-footer {
+  color: var(--primary);
+}
+
+.planning-action-btn {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.planning-action-btn:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.planning-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border-color);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.planning-chip--primary {
+  color: var(--primary);
+  background: var(--primary-light);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.planning-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.planning-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+
+.planning-form-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+/* Deposit rows on Investments */
+.deposit-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 12px;
+  margin: 0 -12px;
+  border-radius: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.deposit-row:last-child {
+  border-bottom: none;
+}
+
+.deposit-row:hover {
+  background: var(--surface-2);
+}
+
+.deposit-row-chevron {
+  color: var(--text-faint);
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.deposit-row:hover .deposit-row-chevron {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* MonthPicker popover on Budgets */
+.month-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 162px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.month-picker-btn:hover {
+  border-color: var(--primary);
+}
+
+.month-picker-cell {
+  padding: 8px 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.month-picker-cell:hover:not(:disabled):not(.is-selected) {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.month-picker-cell.is-current:not(.is-selected) {
+  border-color: var(--primary);
+}
+
+.month-picker-cell.is-selected {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.month-picker-cell:disabled {
+  background: transparent;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Transfer leg container */
+.transfer-leg-grid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+}
+
+.transfer-arrow-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+/* Bills table container */
+.bill-table-card {
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.bill-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 120px 150px 120px 80px;
+  gap: 16px;
+  padding: 12px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--surface-2);
+}
+
+.bill-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 120px 150px 120px 80px;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.bill-row:hover {
+  background: var(--surface-2);
+}
+
+.bill-row:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 760px) {
+  .bill-head,
+  .bill-row {
+    grid-template-columns: minmax(0, 1fr) 130px 110px 70px;
+  }
+  .bill-col-day,
+  .bill-col-next {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .bill-head {
+    display: none !important;
+  }
+  .bill-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px 12px !important;
+    padding: 12px 14px !important;
+  }
+  .bill-main-col {
+    flex: 1 1 55% !important;
+    min-width: 0 !important;
+  }
+  .bill-mobile-sub {
+    display: block !important;
+  }
+  .bill-amount-col {
+    flex: 0 0 auto !important;
+    text-align: right !important;
+  }
+  .bill-col-day,
+  .bill-col-next {
+    display: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .planning-card {
+    padding: 16px 18px;
+  }
+}

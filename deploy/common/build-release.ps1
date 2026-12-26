@@ -6,16 +6,46 @@ param(
     [string]$Version,
     [switch]$KeepVersion,
     [switch]$ExportImage,
-    [switch]$Offline
+    [switch]$Offline,
+    [switch]$SkipChecks,
+    [switch]$CleanClient
 )
 $ErrorActionPreference = 'Stop'
 if ($Publish -and $SkipPush) { throw 'Choose either -Publish or -SkipPush.' }
 $SkipPush = -not $Publish
+$releaseWatch = [Diagnostics.Stopwatch]::StartNew()
 . "$PSScriptRoot/release-version.ps1"
 function Invoke-ReleaseCommand {
     param([string]$Command, [string[]]$Arguments)
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Command failed (exit $LASTEXITCODE)." }
+}
+function Test-ClientDependenciesCurrent([string]$clientDir) {
+    $lockMarker = Join-Path $clientDir 'node_modules/.package-lock.json'
+    $viteBin = Join-Path $clientDir 'node_modules/.bin/vite.cmd'
+    if (-not (Test-Path -LiteralPath $lockMarker) -or -not (Test-Path -LiteralPath $viteBin)) { return $false }
+    $markerTime = (Get-Item -LiteralPath $lockMarker).LastWriteTimeUtc
+    foreach ($input in @(
+        (Join-Path $clientDir 'package.json'),
+        (Join-Path $clientDir 'package-lock.json'),
+        (Join-Path $clientDir 'vendor/common-client/package.json'),
+        (Join-Path $clientDir '.npmrc')
+    )) {
+        if ((Test-Path -LiteralPath $input) -and (Get-Item -LiteralPath $input).LastWriteTimeUtc -gt $markerTime) { return $false }
+    }
+    return $true
+}
+function Format-ProcessArg([string]$value) {
+    if ($value -match '[\s"]') { return '"' + ($value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }
+    return $value
+}
+function Start-ReleaseStepProcess {
+    param([string]$Name, [string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory, [string]$LogDir)
+    $outLog = Join-Path $LogDir "$Name.out.log"
+    $errLog = Join-Path $LogDir "$Name.err.log"
+    $argString = ($Arguments | ForEach-Object { Format-ProcessArg $_ }) -join ' '
+    $proc = Start-Process -FilePath $FilePath -ArgumentList $argString -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    return [pscustomobject]@{ Name=$Name; Process=$proc; OutLog=$outLog; ErrLog=$errLog }
 }
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $config = Import-PowerShellDataFile -LiteralPath $ConfigFile
@@ -88,24 +118,89 @@ Push-Location -LiteralPath $ProjectRoot
 try {
     Write-Host "Building release $version. Existing Publish/data folders will not be touched."
     & (Resolve-ReleasePath 'scripts/verify-common-deployment.ps1')
-    foreach ($check in $config.CheckProjects) {
-        Invoke-ReleaseCommand dotnet @('run','--project',(Resolve-ReleasePath $check),'-p:ValidationBuild=true')
-    }
     if ($config.ClientDirectory) {
-        Push-Location -LiteralPath (Resolve-ReleasePath $config.ClientDirectory)
+        $resolvedClient = Resolve-ReleasePath $config.ClientDirectory
+        Push-Location -LiteralPath $resolvedClient
         try {
-            Invoke-ReleaseCommand npm.cmd @('ci')
-            Invoke-ReleaseCommand npm.cmd @('run','test')
+            if ($CleanClient -or -not (Test-ClientDependenciesCurrent $resolvedClient)) {
+                $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+                Invoke-ReleaseCommand npm.cmd @('ci', '--prefer-offline')
+                Write-Host ("Client dependencies ready in {0:n1}s." -f $stepWatch.Elapsed.TotalSeconds)
+            } else {
+                Write-Host 'Client dependencies are up-to-date; skipping npm ci.'
+            }
+            if (-not $SkipChecks) {
+                $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+                Invoke-ReleaseCommand npm.cmd @('run', 'test')
+                Write-Host ("Client tests passed in {0:n1}s." -f $stepWatch.Elapsed.TotalSeconds)
+            }
         } finally { Pop-Location }
     }
-    Invoke-ReleaseCommand dotnet @('publish',$project,'-c','Release','-r',$config.Runtime,'--self-contained','true','-p:PublishSingleFile=true','-p:IncludeAllContentForSelfExtract=true','-p:ValidationBuild=true','-o',$publishDirectory)
+    if (-not $SkipChecks -and $config.CheckProjects -and $config.CheckProjects.Count -gt 0) {
+        $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+        Invoke-ReleaseCommand dotnet @('build', $project, '-p:ValidationBuild=true', '-p:UseSharedCompilation=true')
+        foreach ($check in $config.CheckProjects) {
+            $checkPath = Resolve-ReleasePath $check
+            Invoke-ReleaseCommand dotnet @('build', $checkPath, '-p:ValidationBuild=true', '-p:BuildProjectReferences=false', '-p:UseSharedCompilation=true')
+            Invoke-ReleaseCommand dotnet @('run', '--project', $checkPath, '--no-build', '-p:ValidationBuild=true')
+        }
+        Write-Host ("Check projects passed in {0:n1}s." -f $stepWatch.Elapsed.TotalSeconds)
+    } elseif ($SkipChecks) {
+        Write-Host 'Skipping tests and check projects (-SkipChecks).'
+    }
+    $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+    Invoke-ReleaseCommand dotnet @('publish',$project,'-c','Release','-r',$config.Runtime,'--self-contained','true','-p:PublishSingleFile=true','-p:IncludeAllContentForSelfExtract=true','-p:ReuseClientDependencies=true','-p:UseSharedCompilation=true','-p:ValidationBuild=true','-o',$publishDirectory)
+    Write-Host ("Published win-x64 single-file app in {0:n1}s." -f $stepWatch.Elapsed.TotalSeconds)
     # An isolated publish must never accidentally contain previous customer data.
     foreach ($folder in @('Data','Uploads','Logs','Sessions','secrets','backups')) {
         if (Test-Path -LiteralPath (Join-Path $publishDirectory $folder)) { throw "Refusing to package runtime data directory: $folder" }
     }
-    Invoke-ReleaseCommand $compiler @("/DMyAppVersion=$version", "/DMySourceDir=$publishDirectory", "/DPgsqlBundleDir=$bundle", "/O$artifacts", (Resolve-ReleasePath $config.InstallerScript))
-    & (Resolve-ReleasePath $config.PortableScript) -PublishDir $publishDirectory -OutputDir $artifacts -Version $version -PgBundleDir $bundle -BaseName $baseName -ProductName $config.ProductName
-    Invoke-ReleaseCommand docker @('build','--platform','linux/amd64','-t',$image,'.')
+    $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+    $logDir = Join-Path $stage 'logs'
+    New-Item -ItemType Directory -Path $logDir -Force > $null
+    $isccArgs = @("/DMyAppVersion=$version", "/DMySourceDir=$publishDirectory", "/DPgsqlBundleDir=$bundle", "/O$artifacts")
+    $portableCompression = 'Optimal'
+    if ($SkipPush) {
+        $isccArgs += @('/DMyCompression=lzma2/fast', '/DMySolidCompression=no')
+        $portableCompression = 'Fastest'
+        Write-Host 'Local candidate: using fast installer & ZIP compression.'
+    }
+    $isccArgs += (Resolve-ReleasePath $config.InstallerScript)
+    $portableScript = Resolve-ReleasePath $config.PortableScript
+    $portableArgs = @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $portableScript,
+        '-PublishDir', $publishDirectory,
+        '-OutputDir', $artifacts,
+        '-Version', $version,
+        '-PgBundleDir', $bundle,
+        '-BaseName', $baseName,
+        '-ProductName', $config.ProductName,
+        '-CompressionLevel', $portableCompression
+    )
+    Write-Host 'Packaging installer EXE, portable ZIP, and Docker image in parallel...'
+    $jobs = @(
+        (Start-ReleaseStepProcess -Name 'inno' -FilePath $compiler -Arguments $isccArgs -WorkingDirectory $ProjectRoot -LogDir $logDir),
+        (Start-ReleaseStepProcess -Name 'portable' -FilePath 'powershell.exe' -Arguments $portableArgs -WorkingDirectory $ProjectRoot -LogDir $logDir),
+        (Start-ReleaseStepProcess -Name 'docker' -FilePath 'docker' -Arguments @('build', '--platform', 'linux/amd64', '-t', $image, '.') -WorkingDirectory $ProjectRoot -LogDir $logDir)
+    )
+    $failedJobs = @()
+    foreach ($job in $jobs) {
+        $job.Process.WaitForExit()
+        if ($job.Process.ExitCode -ne 0) {
+            $failedJobs += $job
+            Write-Host "`n--- $($job.Name) FAILED (exit $($job.Process.ExitCode)) ---"
+            foreach ($log in @($job.OutLog, $job.ErrLog)) {
+                if (Test-Path -LiteralPath $log) {
+                    $content = Get-Content -Raw -LiteralPath $log
+                    if ($content) { Write-Host $content }
+                }
+            }
+        }
+    }
+    if ($failedJobs.Count -gt 0) {
+        throw ('Parallel packaging failed for: ' + (($failedJobs | ForEach-Object { $_.Name }) -join ', '))
+    }
+    Write-Host ("Installer, portable ZIP, and Docker image finished in {0:n1}s." -f $stepWatch.Elapsed.TotalSeconds)
     $cloudName = "$baseName-Cloud-$version.zip"
     & "$PSScriptRoot/package-deployment.ps1" -ProjectRoot $ProjectRoot -Destination (Join-Path $artifacts $cloudName)
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -161,7 +256,7 @@ try {
     if ($SkipPush) { $output = Join-Path $output ('Candidates/' + $version) }
     New-Item -ItemType Directory -Path $output -Force > $null
     foreach ($name in @($names) + @($hashName,$recordName)) { Copy-Item -LiteralPath (Join-Path $artifacts $name) -Destination (Join-Path $output $name) -Force }
-    Write-Host "Release artifacts: $output"
+    Write-Host ("Release artifacts: {0} (total: {1:n1}s)" -f $output, $releaseWatch.Elapsed.TotalSeconds)
     if ($SkipPush) { Write-Warning 'Local candidate only. The online cloud ZIP requires a published image; an offline ZIP uses its bundled image.' }
     else { Write-Host "Published and anonymously verified: $image ($digest)" }
 } finally { Pop-Location }

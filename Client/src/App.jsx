@@ -43,6 +43,10 @@ const Investments = lazy(() => import("./pages/Investments"));
 const Reports = lazy(() => import("./pages/Reports"));
 import useBillReminders, { useImportFailureNotifications } from "./hooks/useBillReminders";
 import usePersistedRange from "./hooks/usePersistedRange";
+import { DEFAULT as ALL_TIME_RANGE } from "./utils/dateRangePreferences";
+import { dashboardPages } from './utils/dashboardPages';
+const AccountBalances = lazy(() => import('./pages/AccountBalances'));
+const GPayActivityDashboard = lazy(() => import('./pages/GPayActivityDashboard'));
 
 export default function App() {
   return (
@@ -87,6 +91,9 @@ function AuthGate() {
         <Route path="/merchants" element={<Merchants />} />
         <Route path="/transfers" element={<Transfers />} />
         <Route path="/splits" element={<Splits />} />
+        <Route path="/group-expenses" element={<Splits key="group-expenses" dashboardOnly />} />
+        <Route path="/account-balances" element={<AccountBalances />} />
+        <Route path="/gpay-activity" element={<GPayActivityDashboard />} />
         <Route path="/upload" element={<Navigate to="/settings?tab=accounts" replace />} />
         <Route path="/insights" element={<Insights />} />
         <Route path="/bills" element={<Bills />} />
@@ -102,12 +109,14 @@ function AuthGate() {
 }
 
 const PAGE_META = {
+  ...Object.fromEntries(dashboardPages.map(({ path, label, subtitle }) => [path, { title: label, subtitle }])),
   '/': { title: 'Overview', subtitle: 'Your account at a glance' },
   '/trends': { title: 'Trends', subtitle: 'Income vs. spends over time' },
   '/transactions': { title: 'Transactions' },
   '/merchants': { title: 'Merchants', subtitle: 'Who you transact with, and how they’re categorized' },
   '/transfers': { title: 'Transfers', subtitle: 'Money moved between your own accounts' },
-  '/splits': { title: 'Bill Splits & Groups', subtitle: 'GPay split detection and group repayment tracking' },
+  '/splits': { title: 'Bill Splits & Groups', subtitle: 'GPay splits and group repayments' },
+  '/group-expenses': { title: 'Groups', subtitle: 'Shared spending and repayment balances' },
   '/insights': { title: 'Spending Insights', subtitle: 'Where your money goes' },
   '/bills': { title: 'Bills & Reminders', subtitle: 'Upcoming recurring bills' },
   '/budgets': { title: 'Budgets', subtitle: 'Monthly limits by category' },
@@ -116,6 +125,8 @@ const PAGE_META = {
   '/reports': { title: 'Reports', subtitle: 'Monthly & yearly summary' },
   '/settings': { title: 'Settings', subtitle: 'Accounts, categories, and preferences' },
 };
+
+const dashboardPaths = new Set(['/', '/trends', '/insights', '/reports', '/group-expenses', ...dashboardPages.map(page => page.path)]);
 
 function subscribeToViewport(listener) {
   window.addEventListener('resize', listener);
@@ -201,10 +212,19 @@ function Layout() {
   const [trendsRange, setTrendsRange] = usePersistedRange('trendsRange');
 
   // ── Transactions filter state (lifted so header row & page share it) ──
-  const [transactionsRange, setTransactionsRange] = usePersistedRange('transactionsRange');
+  const [savedTransactionsRange, setSavedTransactionsRange] = usePersistedRange('transactionsRange');
+  const [editedReminderRangeKey, setEditedReminderRangeKey] = useState(null);
+  const showReminderRange = location.pathname === '/transactions' && location.state?.fromAnomaly
+    && editedReminderRangeKey !== location.key;
+  const transactionsRange = showReminderRange ? ALL_TIME_RANGE : savedTransactionsRange;
+  const setTransactionsRange = (range) => {
+    if (showReminderRange) setEditedReminderRangeKey(location.key);
+    setSavedTransactionsRange(range);
+  };
 
   const [reportType, setReportType] = usePagePreference('reports', 'type', 'month', { legacyKey: 'reportType', validate: oneOf('month', 'year', 'annual') });
   const [reportPeriod, setReportPeriod] = usePagePreference('reports', `period-${reportType}`, '', { legacyKey: 'reportPeriod' });
+  const [pageHeader, setPageHeader] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Global Ctrl+K / Cmd+K listener
@@ -219,7 +239,8 @@ function Layout() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const meta = PAGE_META[location.pathname] ?? { title: '' };
+  const meta = pageHeader && pageHeader.path === location.pathname
+    ? pageHeader : PAGE_META[location.pathname] ?? { title: '' };
   const isInsights = location.pathname === '/insights';
   const isTrends = location.pathname === '/trends';
   const isTransactions = location.pathname === '/transactions';
@@ -289,8 +310,8 @@ function Layout() {
         <PageHeader
           title={meta.title}
           subtitle={meta.subtitle}
-          accountSelector={accountSelector}
-          filters={filters}
+          accountSelector={['/group-expenses', '/gpay-activity'].includes(location.pathname) ? undefined : accountSelector}
+          filters={pageHeader?.path === location.pathname ? pageHeader.filters : filters}
           onMenuToggle={() => setMobileNavOpen(v => !v)}
           actions={<>
             {canEditWorkspace(role) && (
@@ -312,7 +333,7 @@ function Layout() {
             <button
               onClick={() => setGuideOpen(true)}
               className="btn icon hidden-mobile"
-              style={{ borderRadius: '50%', width: '36px', height: '36px', color: 'var(--text-muted)', flexShrink: 0 }}
+              style={{ borderRadius: '10px', width: '36px', padding: 0, color: 'var(--text-muted)', flexShrink: 0 }}
               title="How to use this app"
               aria-label="Open the getting-started guide"
             >
@@ -384,7 +405,7 @@ function Layout() {
 
         <section
           key={location.pathname}
-          className="content route-fade"
+          className={`content route-fade${dashboardPaths.has(location.pathname) ? ' dashboard-workspace' : ''}`}
           style={{
             marginRight: showAssistant && dockWidth ? dockWidth : ((typeof window !== 'undefined' && window.innerWidth > 1024) ? remindersDock : 0),
             transition: "margin-right 0.2s ease"
@@ -407,6 +428,7 @@ function Layout() {
             transactionsRange,
             reportType,
             reportPeriod,
+            setPageHeader,
           }} /></Suspense>}
         </section>
       </main>

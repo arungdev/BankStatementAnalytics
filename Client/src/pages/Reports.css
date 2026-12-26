@@ -34,10 +34,18 @@
 
 .report-grid {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 20px;
   margin-bottom: 20px;
   align-items: start;
+}
+
+@media screen {
+  .report-shell { container-type: inline-size; }
+  @container (max-width: 800px) {
+    .report-grid { grid-template-columns: minmax(0, 1fr); }
+    .report-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
 }
 
 @media (max-width: 960px) {
@@ -201,6 +209,9 @@
 
   /* The shell is a fixed-height flex viewport (`.app { height: 100vh; overflow: hidden }`);
      it must become a normal flowing document or only the first page prints. */
+  html,
+  body,
+  #root,
   .app,
   .main,
   .content,
@@ -272,4 +283,21 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+}
+
+
+/* ── Polished Unified Theme Layer ── */
+.report-card,
+.report-section {
+  border-radius: 16px;
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.merchant-row {
+  border-radius: 10px;
+}
+
+.report-stat-row {
+  gap: 16px;
 }

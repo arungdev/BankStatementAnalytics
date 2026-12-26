@@ -274,11 +274,15 @@ export default function DateRangePicker({
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
       const top = r.bottom + 6;
-      if (align === 'right') {
+      const desiredLeft = align === 'right' ? r.right - dims.dropdownWidth : r.left;
+      const sidebar = document.querySelector('.sidebar');
+      const minLeft = sidebar && window.innerWidth > 1024 ? sidebar.getBoundingClientRect().right + 8 : 8;
+      const maxLeft = Math.max(minLeft, window.innerWidth - dims.dropdownWidth - 12);
+      if (align === 'right' && desiredLeft >= minLeft) {
         const right = Math.max(8, window.innerWidth - r.right);
         setPos({ top, right });
       } else {
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - dims.dropdownWidth - 12));
+        const left = Math.max(minLeft, Math.min(r.left, maxLeft));
         setPos({ top, left });
       }
     };

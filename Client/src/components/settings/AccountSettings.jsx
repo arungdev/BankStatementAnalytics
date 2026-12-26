@@ -9,6 +9,21 @@ import GPayProfileSettings from "../../components/GPayProfileSettings";
 import { gpayPreferenceKey } from "../../utils/gpayPreferences";
 import GPayProfileInsights from '../GPayProfileInsights';
 
+const bankMonogram = (acc) => {
+  if (acc.bankName === 'HDFCCreditCard') return 'CC';
+  const clean = String(acc.bankName || acc.accountHolderName || '?').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return clean.slice(0, 4) || '?';
+};
+
+const bankAvatarTone = (acc) => {
+  if (acc.bankName === 'HDFCCreditCard') return 'is-card';
+  const key = String(acc.bankName || '').toLowerCase();
+  if (key.includes('hdfc')) return 'is-hdfc';
+  if (key.includes('iob')) return 'is-iob';
+  if (key.includes('sbi')) return 'is-sbi';
+  return '';
+};
+
 export default function AccountSettings({ onGpayPanelWidthChange, onAccountSettingsSaved, accounts, autoDraft, autoDrafts, autoOpen, browse, cardAccounts, cardDraft, cardDrafts, editAccountName, editingAccountId, gpayAutoOpen, gpayConfig, gpayDraftPath, gpayMessage, gpaySweeping, gpayUserName, handleDeleteAccount, handleImportNow, handleOpenNamePicker, handleSaveAutoImport, handleSaveCardSettings, handleSaveGPayAutoImport, handleSaveGPayUserName, handleSweepGPay, handleToggleAutoImport, handleToggleGPayAutoImport, handleUpdateAccount, canEdit, canManageServer, loadBrowse, onlyLinkCreatedByMe, openBrowse, openBrowseGPay, setAutoDraft, setAutoOpen, setBrowse, setCardDraft, setCardDrafts, setEditAccountName, setEditingAccountId, setGpayAutoOpen, setGpayConfig, setGpayDraftPath, setGpayMessage, setGpayUserName, setOnlyLinkCreatedByMe, setParticipantList, setSplitDisplayFilter, splitDisplayFilter, sweeping }) {
   return (accounts.length === 0 ? (
       <div className="settings-empty">
@@ -24,8 +39,8 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
           <section key={acc.id} className="setting-card account-card">
             <div className="setting-card-head">
               <div className="account-identity">
-                <div className="settings-avatar">
-                  {(acc.bankName || acc.accountHolderName || '?').charAt(0)}
+                <div className={`settings-avatar ${bankAvatarTone(acc)}`}>
+                  {bankMonogram(acc)}
                 </div>
                 <div style={{ minWidth: 0 }}>
                   {editingAccountId === acc.id ? (
@@ -53,7 +68,7 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
               </div>
 
               {acc.balance != null && (
-                <div className="account-balance">
+                <div className={`account-balance${acc.bankName === 'HDFCCreditCard' ? ' is-card' : ''}`}>
                   <span className="account-balance-label">{acc.balanceLabel || 'Balance'}</span>
                   <span className="account-balance-value">{currencyFormatterFull.format(acc.balance)}</span>
                 </div>
@@ -150,7 +165,7 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
                         <select
                           value={cardDraft(acc).sharedLimitAccountId}
                           onChange={(e) => setCardDraft(acc.id, { sharedLimitAccountId: e.target.value })}
-                          className="field-input"
+                          className="field-select"
                           disabled={isPrimary}
                           title={isPrimary ? "Other cards share this card's limit — unlink them first to change." : undefined}
                         >
@@ -448,7 +463,7 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
                       type="button"
                       className="btn small btn--outline"
                       onClick={handleOpenNamePicker}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', padding: '6px 10px', fontSize: '12px', cursor: 'pointer' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', height: '38px', padding: '0 12px', fontSize: '12px', borderRadius: '9px', cursor: 'pointer' }}
                       title="Pick name from detected bank accounts or contacts"
                     >
                       <FiUserCheck size={13} style={{ color: 'var(--primary, #3b82f6)' }} /> Choose name
@@ -490,7 +505,7 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
                       setSplitDisplayFilter(e.target.value);
                       browserStorage.setItem(gpayPreferenceKey('split_filter', gpayConfig?.profileId), e.target.value);
                     }}
-                    className="field-input"
+                    className="field-select"
                   >
                     <option value="all">All confirmed splits</option>
                     <option value="owed_by_me">I need to pay</option>
@@ -505,7 +520,7 @@ export default function AccountSettings({ onGpayPanelWidthChange, onAccountSetti
               </div>
 
               {/* Compact linking preference toggle */}
-              <div style={{ marginTop: '12px', padding: '10px 14px', background: 'var(--surface-2, #f9fafb)', borderRadius: '6px', border: '1px solid var(--border-color, #e5e7eb)' }}>
+              <div style={{ marginTop: '14px', padding: '12px 15px', background: 'var(--surface-2)', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>

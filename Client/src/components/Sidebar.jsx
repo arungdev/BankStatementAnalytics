@@ -11,6 +11,10 @@ import {
 import { useAuth, useTheme } from "@common/client";
 import api from '../api/client';
 import './Sidebar.css';
+import { dashboardPages } from '../utils/dashboardPages';
+import { FiBriefcase, FiSmartphone } from 'react-icons/fi';
+
+const dashboardIcons = { '/account-balances': FiBriefcase, '/gpay-activity': FiSmartphone };
 
 const THEME_CYCLE = { system: 'light', light: 'dark', dark: 'system' };
 const THEME_META = {
@@ -152,6 +156,18 @@ const Sidebar = ({ mobileOpen = false, onMobileClose, softwareUpdatesEnabled = t
                       {effectiveOpen && <span>Reports</span>}
                     </NavLink>
                   </li>
+                  <li>
+                    <NavLink to="/group-expenses" title="Groups" onClick={handleNavClick}>
+                      <FiUsers size={!effectiveOpen ? 16 : 13} />
+                      {effectiveOpen && <span>Groups</span>}
+                    </NavLink>
+                  </li>
+                  {dashboardPages.map(({ path, label }) => {
+                    const Icon = dashboardIcons[path];
+                    return <li key={path}><NavLink to={path} title={label} onClick={handleNavClick}>
+                      <Icon size={effectiveOpen ? 13 : 16} />{effectiveOpen && <span>{label}</span>}
+                    </NavLink></li>;
+                  })}
                 </ul>
               )}
             </li>
@@ -223,17 +239,18 @@ const Sidebar = ({ mobileOpen = false, onMobileClose, softwareUpdatesEnabled = t
                   <span
                     style={{
                       marginLeft: effectiveOpen ? 'auto' : 0,
-                      background: '#ef4444',
+                      background: 'var(--danger)',
                       color: '#fff',
                       borderRadius: '999px',
                       fontSize: '10px',
                       fontWeight: 700,
-                      minWidth: '16px',
-                      height: '16px',
-                      padding: '0 4px',
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 5px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      boxShadow: '0 0 0 2px var(--surface)',
                     }}
                   >
                     {upcomingBills}

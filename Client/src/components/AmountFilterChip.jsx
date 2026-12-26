@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { FiChevronDown } from "react-icons/fi";
 import "../components/filter-chip.css";
 
@@ -13,19 +14,49 @@ import "../components/filter-chip.css";
  */
 export default function AmountFilterChip({ minAmount, maxAmount, onChange, currencySymbol = "₹" }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
   // Local draft values — initialised from props each time the popover opens.
   const [draftMin, setDraftMin] = useState("");
   const [draftMax, setDraftMax] = useState("");
   const wrapperRef = useRef(null);
+  const menuRef = useRef(null);
 
-  // Close on outside click.
+  // Close on outside click (check both trigger and portalled popover).
   useEffect(() => {
     if (!open) return;
     const handler = (e) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
+      if (wrapperRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+      setOpen(false);
     };
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Keep the portalled popover pinned to the trigger so overflow-x on the
+  // header filter row never clips it or scrolls the row vertically.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = wrapperRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const maxLeft = Math.max(8, window.innerWidth - 236);
+      setPos({
+        top: r.bottom + 6,
+        left: Math.max(8, Math.min(r.left, maxLeft)),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [open]);
 
   const hasFilter = minAmount != null || maxAmount != null;
@@ -75,8 +106,12 @@ export default function AmountFilterChip({ minAmount, maxAmount, onChange, curre
         <FiChevronDown size={14} className="filter-chip-caret" />
       </button>
 
-      {open && (
-        <div className="filter-chip-menu" style={{ padding: "12px", minWidth: "220px" }}>
+      {open && pos && createPortal(
+        <div
+          ref={menuRef}
+          className="filter-chip-menu floating"
+          style={{ ...pos, padding: "12px", minWidth: "220px" }}
+        >
           <div style={{ marginBottom: "10px" }}>
             <label
               style={{
@@ -188,7 +223,8 @@ export default function AmountFilterChip({ minAmount, maxAmount, onChange, curre
               Clear
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

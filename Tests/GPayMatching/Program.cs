@@ -239,6 +239,16 @@ var filteredPage = await DbPage(5, profile: "default", query: "needle", filters:
 Check(filteredPage.TotalCount == 1 && filteredPage.Page == 0 && filteredPage.Records.Single().SourceKey == "page-3", "combined filters count before paging and include the start of the local day");
 var localDates = await DbPage(filters: new() { DateFrom = sameDay.AddDays(-1), DateTo = sameDay.AddDays(-1), AccountEnding = "0123" });
 Check(localDates.Records.Single().SourceKey == "page-2", "timestamps without an offset use the imported local date and preserve leading zeros in account endings");
+await pagingSession.SaveAsync(new GPayEvidenceRecord { OwnerUserId = 123, Kind = "Activity", SourceKey = "duplicate",
+    Payload = JsonSerializer.Serialize(pageRows[0].Source) });
+await pagingSession.FlushAsync();
+var daily = await GPayEvidenceService.ReadPaymentDays(pagingSession, 123, "all");
+Check(daily.Sum(d => d.Attempts) == 45 && daily.Sum(d => d.Completed) == 44 && daily.Sum(d => d.Failed) == 1
+    && daily.Sum(d => d.Sent) == 526
+    && daily.Sum(d => d.Received) == 506 && daily.Single(d => d.Failed == 1).Date == "2026-10-05",
+    "daily payment totals exclude duplicate copies, other owners and failed amounts, and use the Indian calendar day");
+Check((await GPayEvidenceService.ReadPaymentDays(pagingSession, 123, "second")).Sum(d => d.Attempts) == 22,
+    "daily summary respects profile scope");
 for (var index = 1; index <= 45; index++) {
     var bank = Bank(reference: $"insight-{index}", amount: 100, credit: false, date: day.AddDays(index));
     bank.CategoryOverride = "Food"; bank.Tags = index % 2 == 0 ? "other, food" : "seafood";

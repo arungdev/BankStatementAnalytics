@@ -21,6 +21,8 @@ The root BAT files are deliberately kept as easy-to-find launchers. Dockerfile, 
 
 ## Build options
 
+Run `build-app.bat` to build the standalone Windows EXE directly into `Publish/`. Repeat builds reuse the installed npm dependencies when the package manifests and lockfile are unchanged.
+
 Run `build-release.bat` without arguments for the menu:
 
 1. Choose **Build one standalone app EXE** for a single self-contained app file in `Publish/`, **Build packages** for installer and deployment archives, or **Update installed app** to build a local installer and run it elevated for the default Program Files installation.

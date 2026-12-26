@@ -41,14 +41,14 @@ const s = {
   },
   card: {
     background: T.surface,
-    borderRadius: '14px',
-    padding: '20px',
+    borderRadius: '16px',
+    padding: '22px 24px',
     border: `1px solid ${T.border}`,
     boxShadow: 'var(--shadow-sm)',
   },
   cardTitle: {
     margin: '0 0 18px',
-    fontSize: '13px',
+    fontSize: '16px',
     fontWeight: 700,
     color: T.text,
     letterSpacing: '-0.1px',
@@ -349,16 +349,24 @@ export default function Overview() {
   const isCreditCard = selectedAccount?.bankName === 'HDFCCreditCard';
 
   return (
-    <div style={{
+    <div className="overview-dashboard" style={{
       ...s.page,
       marginRight: (trayOpen && typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0,
       transition: 'margin-right 0.2s ease',
     }}>
       <RequestError error={loadError} onRetry={retry} />
       <style>{`
-        @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
         .ov-row { transition: background .15s ease; }
-        .ov-row:hover { background: var(--gray-50); }
+        .ov-row:hover { background: var(--surface-2); }
+        .ov-merchant-row {
+          padding: 8px 10px;
+          margin: 0 -10px;
+          border-radius: 10px;
+          cursor: pointer;
+          transition: background .14s ease;
+        }
+        .ov-merchant-row:hover { background: var(--surface-2); }
+        .ov-merchant-row:hover .ov-merchant-name { color: var(--primary); }
         .ov-viewall { transition: color .15s ease; }
         .ov-viewall:hover { color: var(--primary-hover); text-decoration: underline; }
 
@@ -381,10 +389,11 @@ export default function Overview() {
           display: flex; align-items: center; justify-content: space-between; gap: 10px;
           margin: 0 -10px;
           padding: 7px 10px 6px;
-          background: var(--surface);
+          background: var(--surface-2);
+          border-top: 1px solid var(--border-subtle);
           border-bottom: 1px solid var(--border-subtle);
           font-size: 10.5px; font-weight: 700; letter-spacing: .5px;
-          text-transform: uppercase; color: var(--text-faint);
+          text-transform: uppercase; color: var(--text-muted);
         }
         .ov-fade {
           position: absolute; left: 1px; right: 1px; bottom: 1px; height: 44px;
@@ -394,23 +403,30 @@ export default function Overview() {
         }
         .ov-fade[data-show="1"] { opacity: 1; }
 
+        .overview-dashboard {
+          container-type: inline-size;
+          container-name: overview-page;
+        }
         .ov-stat-row {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 16px;
           margin-bottom: 20px;
         }
         .ov-stat-row > .stat-card { min-width: 0; width: 100%; }
+        @container overview-page (max-width: 820px) {
+          .ov-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        }
         @media (max-width: 1024px) {
-          .ov-stat-row { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+          .ov-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         }
         @media (max-width: 440px) {
-          .ov-stat-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+          .ov-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
         }
 
         .ov-grid {
           display: grid;
-          grid-template-columns: 3fr 4fr;
+          grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
           gap: 20px;
           margin-bottom: 20px;
         }
@@ -427,6 +443,16 @@ export default function Overview() {
       `}</style>
 
       {/* ── Stat cards ── */}
+      <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>Account overview</h1>
+          <p style={{ margin: '4px 0 0', color: T.muted, fontSize: 12.5 }}>All imported dates · Income and spending exclude transfers between your accounts.</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn" style={{ fontSize: 12.5 }} onClick={() => navigate('/transactions')}>Transactions</button>
+          <button type="button" className="btn" style={{ fontSize: 12.5 }} onClick={() => navigate('/reports')}>Reports</button>
+        </div>
+      </header>
       <div className="ov-stat-row">
         <StatCard
           label="Total Income"
@@ -437,7 +463,7 @@ export default function Overview() {
           title="Show the income transactions behind this total"
         />
         <StatCard
-          label="Total Spends"
+          label="Total spending"
           value={loading ? '—' : fmt.format(totalSpends)}
           valueColor="#f87171"
           onClick={tilesClickable ? () => openTileDrawer('spend') : undefined}
@@ -445,10 +471,10 @@ export default function Overview() {
           title="Show the spend transactions behind this total"
         />
         <StatCard
-          label="Net Flow"
+          label="Net cash flow"
           value={loading ? '—' : `${netPositive ? '+' : ''}${fmt.format(netFlow)}`}
           valueColor={netPositive ? '#34d399' : '#f87171'}
-          sub={loading ? '' : (netPositive ? 'Positive cash flow' : 'Negative cash flow')}
+          sub={loading ? '' : 'Income minus spending'}
           accent={netPositive ? '#34d399' : '#f87171'}
           onClick={tilesClickable ? () => openTileDrawer('net') : undefined}
           active={trayOpen && openTile === 'net'}
@@ -484,13 +510,13 @@ export default function Overview() {
         {!loading && trend.length > 1 && (
           <div style={{ ...s.card, marginBottom: '20px' }}>
             <div className="ov-chart-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-              <p style={{ ...s.cardTitle, margin: 0 }}>Cash Flow · last {trend.length} months</p>
+              <h2 style={{ ...s.cardTitle, margin: 0 }}>Monthly income and spending</h2>
               <div style={{ display: 'flex', gap: '16px', fontSize: '12px', fontWeight: 500, color: T.muted }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: chartC.income }} /> Income
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: chartC.spend }} /> Spend
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: chartC.spend }} /> Spending
                 </span>
               </div>
             </div>
@@ -509,7 +535,7 @@ export default function Overview() {
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartC.grid} />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: chartC.tick }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={fmtK} tick={{ fontSize: 11, fill: chartC.tick }} axisLine={false} tickLine={false} width={54} />
+                  <YAxis domain={[0, 'auto']} allowDataOverflow={false} tickFormatter={fmtK} tick={{ fontSize: 11, fill: chartC.tick }} axisLine={false} tickLine={false} width={54} />
                   <Tooltip
                     formatter={(v, name) => [fmt.format(v), name === 'income' ? 'Income' : 'Spend']}
                     cursor={{ stroke: chartC.grid, strokeWidth: 1 }}
@@ -517,8 +543,8 @@ export default function Overview() {
                     labelStyle={{ color: chartC.tooltipText }}
                     itemStyle={{ color: chartC.tooltipText }}
                   />
-                  <Area type="monotone" dataKey="income" stroke={chartC.income} strokeWidth={2} fill="url(#ovIncomeFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2 }} />
-                  <Area type="monotone" dataKey="spend" stroke={chartC.spend} strokeWidth={2} fill="url(#ovSpendFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2 }} />
+                  <Area type="monotoneX" baseValue={0} dataKey="income" stroke={chartC.income} strokeWidth={2} fill="url(#ovIncomeFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2 }} />
+                  <Area type="monotoneX" baseValue={0} dataKey="spend" stroke={chartC.spend} strokeWidth={2} fill="url(#ovSpendFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2 }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -528,7 +554,7 @@ export default function Overview() {
         <div className="ov-grid">
           {/* ── Top merchants ── */}
           <div style={s.card}>
-            <p style={s.cardTitle}>Top Merchants</p>
+            <h2 style={s.cardTitle}>Merchants by spending</h2>
             {loading ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {[...Array(5)].map((_, i) => <Skeleton key={i} h={20} />)}
@@ -536,31 +562,46 @@ export default function Overview() {
             ) : topMerchants.length === 0 ? (
               <EmptyState icon="🏬" title="No merchant spend" subtitle="Nothing to rank yet." compact />
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {topMerchants.map((m, i) => {
                   const pct = maxMerchant > 0 ? (m.amount / maxMerchant) * 100 : 0;
                   return (
                     <div
                       key={i}
+                      className="ov-merchant-row"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate('/insights')}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/insights'); } }}
                       title="View spending insights"
-                      style={{ cursor: 'pointer' }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginBottom: '5px' }}>
-                        <span style={{
-                          fontSize: '13px', fontWeight: 600, color: T.text,
-                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                        }}>
-                          {maskName(m.name)}
-                        </span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '7px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+                          <span style={{
+                            width: 20, height: 20, borderRadius: 6, flexShrink: 0,
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 10.5, fontWeight: 700,
+                            background: i < 3 ? 'var(--primary-light)' : 'var(--surface-2)',
+                            color: i < 3 ? 'var(--primary)' : T.muted,
+                          }}>
+                            {i + 1}
+                          </span>
+                          <span className="ov-merchant-name" style={{
+                            fontSize: '13px', fontWeight: 600, color: T.text,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            transition: 'color 0.14s ease',
+                          }}>
+                            {maskName(m.name)}
+                          </span>
+                        </div>
                         <span className="tnum" style={{ fontSize: '13px', fontWeight: 700, color: T.red, flexShrink: 0 }}>
                           {fmt.format(m.amount)}
                         </span>
                       </div>
-                      <div style={{ height: '7px', background: T.borderSub, borderRadius: '4px', overflow: 'hidden' }}>
-                        <div style={{
-                          width: `${Math.max(pct, 2)}%`, height: '100%',
-                          background: T.indigo, borderRadius: '4px', transition: 'width 0.5s ease',
+                      <div className="ui-progress ui-progress--sm" style={{ marginLeft: 29 }}>
+                        <div className="ui-progress-fill" style={{
+                          width: `${pct > 0 ? Math.max(pct, 2) : 0}%`,
+                          background: i < 3 ? 'linear-gradient(90deg, var(--primary), #6366f1)' : 'color-mix(in srgb, var(--primary) 55%, transparent)',
                         }} />
                       </div>
                     </div>
@@ -573,18 +614,7 @@ export default function Overview() {
           {/* ── Recent transactions ── */}
           <div style={{ ...s.card, ...s.feedCard }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <p style={{ ...s.cardTitle, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                Recent Activity
-                {!loading && recent.length > 0 && (
-                  <span style={{
-                    fontSize: '10.5px', fontWeight: 700, color: T.muted,
-                    padding: '2px 7px', borderRadius: '999px',
-                    background: 'var(--gray-100)',
-                  }}>
-                    {recent.length}
-                  </span>
-                )}
-              </p>
+              <h2 style={{ ...s.cardTitle, margin: 0 }}>Recent transactions</h2>
               <button
                 className="ov-viewall"
                 onClick={() => navigate('/transactions')}
@@ -603,7 +633,7 @@ export default function Overview() {
             ) : recent.length === 0 ? (
               <EmptyState icon="📭" title="No recent transactions" subtitle="Nothing to show yet." compact />
             ) : (
-              <div ref={feedRef} className="ov-feed" style={{ maxHeight: '392px' }}>
+              <div ref={feedRef} className="ov-feed" style={{ maxHeight: '408px', paddingBottom: '18px' }}>
                 {recentDays.map(day => (
                   <div key={day.key}>
                     <div className="ov-day">

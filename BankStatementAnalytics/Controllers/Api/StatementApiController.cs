@@ -249,6 +249,7 @@ namespace BankStatementAnalytics.Controllers.Api
                     TransactionDate = t.TransactionDate,
                     Description = t.Description,
                     UpiReference = t.UpiReference,
+                    t.CustomerReference,
                     Merchant = t.CounterParty != null ? t.CounterParty.Name : "-",
                     Mode = t.Mode,
                     Debit = t.Debit,
@@ -271,6 +272,10 @@ namespace BankStatementAnalytics.Controllers.Api
 
             var transactions = paged.Items.Select(t =>
             {
+                // Older IOB imports retain the narration but lack the parsed details.
+                var remarks = t.BankType == "IOB" && t.Mode == "OTHER" && t.Description != null
+                    ? BankStatementAnalytics.Services.Parser.OpTransactionParser.ParseAdditionalRemarks(t.Description)
+                    : default;
                 var splits = splitsLookup[new TransactionSplitHelper.SplitParentKey(t.AccountId, t.Id, t.BankType ?? string.Empty)].ToList();
                 return new
                 {
@@ -281,8 +286,9 @@ namespace BankStatementAnalytics.Controllers.Api
                     t.TransactionDate,
                     t.Description,
                     t.UpiReference,
-                    t.Merchant,
-                    t.Mode,
+                    TransferReference = string.IsNullOrEmpty(t.CustomerReference) ? remarks.Reference : t.CustomerReference,
+                    Merchant = t.Merchant == "-" ? remarks.Name ?? t.Merchant : t.Merchant,
+                    Mode = remarks.Name != null ? remarks.Mode : t.Mode,
                     t.Debit,
                     t.Credit,
                     t.Balance,

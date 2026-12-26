@@ -191,3 +191,241 @@
 .assistant-chart-value > .credit { background: var(--success); }
 .assistant-messages .assistant-spending-bars { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 .assistant-messages .assistant-spending-bars li { padding: var(--space-1) 0; }
+
+
+/* ── AI Assistant Drawer Visual Polish ─────────────────────────────────────── */
+.assistant-drawer {
+  gap: 0;
+  background: var(--surface);
+}
+
+.assistant-top {
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.assistant-context {
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.assistant-context > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  font-size: 11.5px;
+}
+
+.assistant-context .assistant-actions {
+  gap: 6px;
+}
+
+.assistant-context .assistant-actions a {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-light);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.assistant-context .assistant-actions a:hover {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.assistant-history {
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-history .field-select,
+.assistant-history select {
+  height: 36px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border-color: var(--border-color);
+}
+
+.assistant-history .btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+/* Transcript & Hero Welcome Card */
+.assistant-transcript {
+  padding: 18px 2px;
+}
+
+.assistant-welcome {
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 32px 20px;
+  margin-top: 12px;
+  border-radius: 16px;
+  border: 1px dashed var(--border-color);
+  background:
+    radial-gradient(240px 120px at 50% 0%, rgba(99, 102, 241, 0.12), transparent 70%),
+    var(--surface-2);
+}
+
+.assistant-welcome-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.55);
+}
+
+.assistant-welcome h3 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+}
+
+.assistant-prompts {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.assistant-prompts button {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--surface);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+
+.assistant-prompts button:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  transform: translateY(-1px);
+}
+
+/* Message bubbles */
+.assistant-messages li {
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.assistant-messages .assistant-user {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -6px rgba(79, 70, 229, 0.45);
+}
+
+.assistant-messages .assistant-user strong,
+.assistant-messages .assistant-user p {
+  color: #ffffff;
+}
+
+/* Unified Modern Chat Composer */
+.assistant-chat-input {
+  border-top: 1px solid var(--border-color);
+  padding-top: 14px;
+  gap: 10px;
+}
+
+.assistant-attachment .assistant-attachment-trigger {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.assistant-attachment .assistant-attachment-trigger:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.assistant-input-line {
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-2);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.assistant-input-line:focus-within {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+.assistant-input-line textarea {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 4px 0 !important;
+  resize: none !important;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.assistant-input-line button[type="submit"],
+.assistant-input-line > button:last-child {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assistant-input-line button[type="submit"]:not(:disabled) {
+  background: var(--primary-button, var(--primary));
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35);
+}
+
+.assistant-sharing-details summary {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.assistant-chat-input small {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}

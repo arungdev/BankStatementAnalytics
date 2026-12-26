@@ -16,8 +16,8 @@ const fmtK = v => v >= 100000
 
 const card = {
   background: 'var(--surface)',
-  borderRadius: '14px',
-  padding: 'clamp(14px, 3vw, 22px) clamp(14px, 3vw, 24px)',
+  borderRadius: '16px',
+  padding: 'clamp(16px, 3vw, 22px) clamp(16px, 3vw, 24px)',
   border: '1px solid var(--border-color)',
   boxShadow: 'var(--shadow-sm)',
 };
@@ -163,13 +163,10 @@ export default function CreditCardPanel({ accountId, onOpenSettings }) {
         </div>
         {summary.creditLimit > 0 ? (
           <>
-            <div style={{ height: '8px', background: 'var(--border-subtle)', borderRadius: '4px', overflow: 'hidden' }}>
-              <div style={{
-                width: `${Math.min(100, Math.max(utilization * 100, 1))}%`,
-                height: '100%',
+            <div className="ui-progress">
+              <div className="ui-progress-fill" style={{
+                width: `${utilization > 0 ? Math.min(100, Math.max(utilization * 100, 1)) : 0}%`,
                 background: status.color,
-                borderRadius: '4px',
-                transition: 'width 0.5s ease',
               }} />
             </div>
             <p style={{ margin: '5px 0 0', fontSize: '11px', color: 'var(--text-muted)' }}>

@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem No arguments opens the options menu. Arguments allow unattended builds.
+rem Open the build menu by default. Arguments allow unattended builds.
 if "%~1"=="" (
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build-release.ps1" -Interactive
 ) else (

@@ -23,6 +23,42 @@ async function mockDeployment(page, { cloud, admin, schemaTenancy = false, windo
   return paths;
 }
 
+test('spending reminders open the relevant accounts without the previous date filter', async ({ page }) => {
+  await mockDeployment(page, { cloud: true, admin: false });
+  await page.route('**/api/statements/accounts', route => route.fulfill({ json: [
+    { id: 1, bankName: 'HDFC', accountNumber: '1111', accountHolderName: 'Primary' },
+    { id: 2, bankName: 'IOB', accountNumber: '2222', accountHolderName: 'Secondary' },
+  ] }));
+  await page.route('**/api/anomalies', route => route.fulfill({ json: [
+    { id: 'large_1', accountId: 2, title: 'Unusually Large Spend', merchant: 'Example & Co', amount: 12000 },
+    { id: 'spike_1', title: 'Spend Spike: Example & Co', merchant: 'Example & Co', amount: 18000 },
+  ] }));
+  await page.route(/\/api\/statements\/\d+\?/, route => route.fulfill({ json: { transactions: [], totalCount: 0 } }));
+  await page.goto('/transactions');
+  await page.getByRole('button', { name: /Period.*All Time/ }).click();
+  await page.getByRole('button', { name: 'Last Month', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Period.*Last Month/ })).toBeVisible();
+
+  const openReminder = async (title, accountId) => {
+    await page.getByTitle('Reminders', { exact: true }).click();
+    const request = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === `/api/statements/${accountId}` && url.searchParams.get('search') === 'Example & Co';
+    });
+    await page.getByRole('button', { name: new RegExp(title) }).click();
+    const params = new URL((await request).url()).searchParams;
+    expect(params.has('startDate')).toBe(false);
+    expect(params.has('endDate')).toBe(false);
+    await expect(page.getByRole('button', { name: /Period.*All Time/ })).toBeVisible();
+    return params;
+  };
+
+  await openReminder('Unusually Large Spend', 2);
+  const combinedParams = await openReminder('Spend Spike', 0);
+  expect(combinedParams.get('accountIds')?.split(',').sort()).toEqual(['1', '2']);
+});
+
 test('cloud hides host settings, redirects direct links and loads Bill Splits', async ({ page }) => {
   const paths = await mockDeployment(page, { cloud: true, admin: false });
   for (const tab of ['network', 'backup', 'updates']) {
@@ -39,6 +75,100 @@ test('cloud hides host settings, redirects direct links and loads Bill Splits', 
   await expect.poll(() => paths.includes('/api/split-groups/bill-groups')).toBe(true);
   expect(paths).not.toContain('/api/split-groups/import-takeout/status');
   expect(paths.filter(path => /^\/api\/(backup|update|network-access|statements\/auto-imports)/.test(path))).toEqual([]);
+});
+
+test('group expense dashboard applies date and group filters to today’s balances', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-10T12:00:00Z'));
+  await mockDeployment(page, { cloud: true, admin: false });
+  const lunch = { id: 1, title: 'Team lunch', date: '2026-10-10T16:00:00', totalAmount: 600, userShareAmount: 200,
+    pendingAmount: 300, settledAmount: 100, verifiedAmount: 75, isCreatedByUser: true, status: 'Partial', members: [] };
+  const cab = { id: 2, title: 'Cab ride', date: '2026-10-11T00:00:00', totalAmount: 200, userShareAmount: 100,
+    pendingAmount: 100, isCreatedByUser: false, status: 'Open', members: [] };
+  await page.route('**/api/split-groups/bill-groups', route => route.fulfill({ json: [
+    { id: 10, name: 'Team', splits: [lunch] }, { id: 20, name: 'Friends', splits: [cab] },
+  ] }));
+  await page.goto('/splits');
+  await expect(page.getByRole('navigation', { name: 'Bill splits views' }).getByRole('button', { name: 'Dashboard' })).toHaveCount(0);
+  if (page.viewportSize().width <= 1024) await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+  await page.getByRole('link', { name: 'Groups', exact: true }).click();
+  await expect(page).toHaveURL(/\/group-expenses$/);
+  await page.reload();
+  const dashboard = page.getByRole('region', { name: 'Group Expense Dashboard' });
+  await expect(dashboard.getByText('₹800.00')).toBeVisible();
+  await expect(dashboard.getByText('₹75.00 bank verified')).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: 'Monthly spending' })).toBeVisible();
+  await dashboard.getByTitle('Filter to Friends').click();
+  await expect(dashboard.getByLabel('Group', { exact: true })).toHaveValue('20');
+  await expect(dashboard.getByText('1 recorded expense', { exact: true })).toBeVisible();
+  await dashboard.getByRole('button', { name: 'Clear filters' }).click();
+  const period = dashboard.getByRole('button', { name: /Period.*All Time/ });
+  await period.click();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dashboard.getByText('2 recorded expenses')).toBeVisible();
+  await period.click();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(dashboard.getByText('1 recorded expense', { exact: true })).toBeVisible();
+  await expect(dashboard.getByText('11 Oct 2026')).toHaveCount(0);
+  await dashboard.getByLabel('Group', { exact: true }).selectOption('20');
+  await expect(dashboard.getByText('No group expenses match these filters.')).toBeVisible();
+  await dashboard.getByRole('button', { name: 'Clear filters' }).click();
+  await dashboard.getByRole('button', { name: 'To collect', exact: false }).click();
+  await expect(dashboard.getByRole('heading', { name: 'Expenses to collect' })).toBeVisible();
+  await dashboard.getByRole('button', { name: 'Monthly' }).click();
+  await dashboard.getByText('October 2026').click();
+  const expense = dashboard.getByRole('button', { name: /Team lunch/ });
+  await expect(expense).toContainText('₹300.00');
+  await expense.click();
+  await expect(page.getByText('Expense: Team lunch', { exact: true })).toBeVisible();
+});
+
+test('dashboard navigation and privacy controls work for account balances and GPay activity', async ({ page }) => {
+  await mockDeployment(page, { cloud: true, admin: false });
+  await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
+  await page.addInitScript(() => localStorage.setItem('selectedAccountId', JSON.stringify('all')));
+  const data = {
+    '/api/statements/accounts': [
+      { id: 1, bankName: 'IOB', maskedAccountNumber: '••1234', balance: 12000, lastTransaction: { date: '2026-12-01' } },
+      { id: 2, bankName: 'HDFCCreditCard', balance: 1500 }, { id: 3, bankName: 'SBI', balance: null },
+    ],
+    '/api/split-groups/evidence/activity-days': [{ date: '2026-12-02', attempts: 4, completed: 2, failed: 1, sent: 500, received: 60 }],
+  };
+  for (const [path, json] of Object.entries(data)) await page.route(url => url.pathname === path, route => route.fulfill({ json }));
+  const openNavigation = async () => {
+    if (page.viewportSize().width <= 1024) await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+  };
+  await page.goto('/splits');
+  await openNavigation();
+  const sidebar = page.getByRole('complementary').getByRole('navigation');
+  const routes = {
+    Overview: '/', Trends: '/trends', Insights: '/insights', Reports: '/reports',
+    Groups: '/group-expenses', Balances: '/account-balances', GPay: '/gpay-activity',
+  };
+  for (const [name, path] of Object.entries(routes)) {
+    await expect(sidebar.getByRole('link', { name, exact: true })).toHaveAttribute('href', path);
+  }
+  await expect(sidebar.getByRole('link', { name: /Financial Calendar|Statement Imports/ })).toHaveCount(0);
+  await sidebar.getByRole('link', { name: 'Balances', exact: true }).click();
+  await expect(page).toHaveURL(/\/account-balances$/);
+  await expect(page.getByText('₹10,500.00', { exact: true })).toBeVisible();
+  await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on privacy mode' }).click();
+  await expect(page.getByText('₹10,500.00', { exact: true })).toHaveCount(0);
+  await openNavigation();
+  await sidebar.getByRole('link', { name: 'GPay', exact: true }).click();
+  await expect(page).toHaveURL(/\/gpay-activity$/);
+  await expect(page.getByRole('row', { name: /2 Dec 2026/ })).toContainText('₹••••');
+  await expect(page.getByText('₹500.00', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Turn off privacy mode' }).click();
+  await expect(page.getByRole('row', { name: /2 Dec 2026/ })).toContainText('₹500.00');
+  await page.getByRole('button', { name: /Period.*All Time/ }).click();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByText('No GPay payments in this selection.')).toBeVisible();
+  await page.getByRole('link', { name: 'Review GPay records' }).click();
+  await expect(page.getByRole('navigation', { name: 'Bill splits views' }).getByRole('button', { name: 'GPay Activity' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('on-premises PostgreSQL administrator can open backup and update tabs', async ({ page }) => {

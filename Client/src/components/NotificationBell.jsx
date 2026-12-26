@@ -8,6 +8,7 @@ import { getAutoImports } from "../api/statements";
 import { useAccount } from "../context/useAccount";
 import { currencyFormatter, maskName } from "../utils/format";
 import { Drawer, EmptyState } from "@common/client";
+import { ALL_ACCOUNTS } from "./AccountFilter";
 
 const READ_KEY = "bills.readReminders";
 
@@ -63,6 +64,18 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
     onDockChange?.(open ? width : 0);
   }, [open, width, onDockChange]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
   // Two kinds of notification, tagged by `kind`: due-date reminders (recurring
   // bills plus unpaid credit-card statements, ids prefixed "cc-") and statement
   // imports that failed. Failed imports need the user to act, so they lead.
@@ -112,7 +125,9 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
       return;
     }
     if (n.kind === "anomaly") {
-      navigate(`/transactions?search=${encodeURIComponent(n.merchant || n.category || "")}`);
+      setSelectedAccountId(n.accountId ?? ALL_ACCOUNTS);
+      const params = new URLSearchParams({ search: n.merchant || n.category || "" });
+      navigate(`/transactions?${params}`, { state: { fromAnomaly: true } });
       return;
     }
     navigate(String(n.id).startsWith("cc-") ? "/" : "/bills");
@@ -154,9 +169,9 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
         className="btn icon"
         style={{
           position: "relative",
-          borderRadius: "50%",
+          borderRadius: "10px",
           width: "36px",
-          height: "36px",
+          padding: 0,
           color: "var(--text-muted)",
           flexShrink: 0,
         }}
@@ -234,11 +249,13 @@ export default function NotificationBell({ onDockChange, accounts = [] }) {
                     display: "flex",
                     gap: "12px",
                     padding: "14px",
-                    borderRadius: "10px",
+                    borderRadius: "12px",
                     border: "1px solid var(--border-color)",
                     borderLeft: `4px solid ${accent}`,
                     background: read ? "var(--surface-2)" : "var(--surface)",
-                    opacity: read ? 0.7 : 1,
+                    boxShadow: read ? "none" : "var(--shadow-sm)",
+                    opacity: read ? 0.72 : 1,
+                    transition: "border-color 0.15s ease, opacity 0.15s ease",
                   }}
                 >
                   {/* Unread dot */}

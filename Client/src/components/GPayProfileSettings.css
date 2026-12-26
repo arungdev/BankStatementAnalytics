@@ -5,10 +5,10 @@
 .gpay-profile-form { display:grid; gap:16px; padding:4px; }
 .gpay-profile-form label { font-size:13px; font-weight:600; }
 .gpay-profile-form p,.gpay-profile-banks p { font-size:12px; color:var(--text-muted); margin:4px 0; }
-.gpay-profile-banks { border:1px solid var(--border-color); border-radius:8px; padding:12px; margin:12px 0 0; display:flex; flex-wrap:wrap; gap:12px; }
-.gpay-profile-banks legend { font-size:12px; font-weight:600; }
-.gpay-profile-banks p { flex-basis:100%; }
-.gpay-profile-banks label { display:flex; align-items:center; gap:6px; font-size:12px; }
+.gpay-profile-banks { border:1px solid var(--border-color); border-radius:10px; background:var(--surface-2); padding:14px 16px; margin:14px 0 0; display:block; }
+.gpay-profile-banks legend { float:left; width:100%; font-size:12.5px; font-weight:700; color:var(--text-main); padding:0; margin-bottom:4px; line-height:1.4; }
+.gpay-profile-banks p { clear:both; margin:0 0 10px; line-height:1.5; }
+.gpay-profile-banks label { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; font-weight:500; margin:4px 14px 4px 0; cursor:pointer; color:var(--text-main); }
 .gpay-profile-error { color:var(--danger); font-size:13px; }
 .gpay-profile-settings .account-panel-hint { margin-top:8px; white-space:normal; line-height:1.5; }
 .gpay-profile-toolbar label { min-width:0; flex:1 1 220px; }
