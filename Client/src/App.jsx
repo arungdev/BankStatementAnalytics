@@ -9,7 +9,7 @@ import { Modal, RequestError, useAsyncResource, useAuth } from "@common/client";
 import { usePrivacy } from "./context/usePrivacy";
 import { FiHelpCircle, FiMessageSquare, FiSearch } from "react-icons/fi";
 import { canEditWorkspace } from "./utils/workspacePermissions";
-import AssistantDrawer from "./components/AssistantDrawer";
+const AssistantDrawer = lazy(() => import("./components/AssistantDrawer"));
 import NoticeHost from "./components/NoticeHost";
 import { PageSkeleton } from "./components/LoadingState";
 import CreateAccount from "./components/CreateAccount";
@@ -348,12 +348,14 @@ function Layout() {
           onSettings={location.pathname === '/settings' ? undefined : goSettings}
         />
         {canEditWorkspace(role) && (
-          <AssistantDrawer key={username} request={assistantRequest} onClose={() => setAssistantOpen(false)} dockWidth={dockWidth}
-            width={viewportWidth < 480 ? 540 : assistantWidth}
-            onWidthChange={viewportWidth >= 480 ? width => setPreferredAssistantWidth(Math.min(width, maxAssistantWidth)) : undefined}
-            page={meta.title || 'Workspace'} path={location.pathname}
-            account={accounts.find(account => account.id === selectedAccountId && typeof account.id === 'number')}
-            masked={maskAmounts} />
+          <Suspense fallback={null}>
+            <AssistantDrawer key={username} request={assistantRequest} onClose={() => setAssistantOpen(false)} dockWidth={dockWidth}
+              width={viewportWidth < 480 ? 540 : assistantWidth}
+              onWidthChange={viewportWidth >= 480 ? width => setPreferredAssistantWidth(Math.min(width, maxAssistantWidth)) : undefined}
+              page={meta.title || 'Workspace'} path={location.pathname}
+              account={accounts.find(account => account.id === selectedAccountId && typeof account.id === 'number')}
+              masked={maskAmounts} />
+          </Suspense>
         )}
 
         <Suspense fallback={null}>

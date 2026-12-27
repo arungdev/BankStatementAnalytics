@@ -7,6 +7,21 @@ export default defineConfig({
     // Output the production build directly to the ASP.NET Core wwwroot folder
     outDir: "../BankStatementAnalytics/wwwroot",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/react/") || id.includes("/node_modules/react-dom/") || id.includes("/node_modules/scheduler/")) {
+            return "vendor-react";
+          }
+          if (id.includes("/node_modules/react-router")) {
+            return "vendor-router";
+          }
+          if (id.includes("/node_modules/axios/")) {
+            return "vendor-axios";
+          }
+        },
+      },
+    },
   },
   server: {
     host: true, // Listen on all local IP addresses (0.0.0.0) so other devices on same LAN/Wi-Fi can connect

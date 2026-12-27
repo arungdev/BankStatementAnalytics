@@ -24,7 +24,7 @@
                           "path":  "configure-google.sh"
                       },
                       {
-                          "sha256":  "a0354e53976cc53571ebd5b965a419d1a142744f15fa0fd815982a559581ad9c",
+                          "sha256":  "2f8041721cdf682d628d7756e46ffc7a6c78851a2cf6b0463f57d8245312b689",
                           "path":  "deploy-local.ps1"
                       },
                       {
