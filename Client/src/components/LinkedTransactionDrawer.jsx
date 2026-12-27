@@ -4,6 +4,7 @@ import { FiArrowLeft, FiArrowDownLeft, FiArrowUpRight, FiLink, FiRefreshCw } fro
 import api from '../api/client';
 import { currencyFormatterFull, formatDate, maskName } from '../utils/format';
 import { findLinkedTransaction } from '../utils/linkedTransaction';
+import { LoadingState } from './LoadingState';
 import { usePrivacy } from '../context/usePrivacy';
 
 export default function LinkedTransactionDrawer({ link, onClose }) {
@@ -57,7 +58,7 @@ export default function LinkedTransactionDrawer({ link, onClose }) {
     <section className="linked-tx-panel" aria-label="Linked bank transaction">
       <button ref={backRef} className="linked-tx-back" onClick={onClose}><FiArrowLeft /> Back to expense</button>
       <div className="linked-tx-context"><FiLink /><div><strong>{maskName(link?.participantName || 'Bank payment')}</strong><span>{maskName(link?.expenseTitle)}</span></div></div>
-      {!current && <p role="status" className="linked-tx-message">Loading bank transaction…</p>}
+      {!current && <LoadingState variant="section" size="sm" message="Loading bank transaction…" />}
       {current?.error && <div className="linked-tx-message" role="alert"><p>{current.error}</p><button className="btn btn--outline" onClick={() => setAttempt(value => value + 1)}><FiRefreshCw /> Retry</button></div>}
       {tx && <>
         <div className={`linked-tx-hero ${tx.credit > 0 ? 'is-credit' : 'is-debit'}`}>

@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from '../components/RequestError';
+import { LoadingOverlay } from './LoadingState';
 import api from '../api/client';
 import { currencyFormatter, isAmountMasked, MASKED_AMOUNT } from '../utils/format';
 import { FiChevronLeft, FiChevronRight, FiCalendar } from "react-icons/fi";
@@ -29,7 +30,7 @@ export default function SpendingHeatmap({ accountId, accountIds, onSelectDay }) 
     else params.set('accountId', accountId);
     return (await api.get(`/trends/daily-spend?${params}`, { signal })).data;
   }, [accountId, accountIds, year]);
-  const { data, error: loadError, retry } = useAsyncResource(loadHeatmap, []);
+  const { data, loading, error: loadError, retry } = useAsyncResource(loadHeatmap, []);
 
   // Map "YYYY-MM-DD" -> { totalDebit, count }
   const spendMap = useMemo(() => {
@@ -215,6 +216,7 @@ export default function SpendingHeatmap({ accountId, accountIds, onSelectDay }) 
       </div>
 
       {/* ── Main Heatmap Grid ── */}
+      <LoadingOverlay loading={loading} message="Loading heatmap…">
       <div className="heatmap-scroll-area">
         <div className="heatmap-grid-container">
           {/* Months Track (each cell aligns with the week column) */}
@@ -292,6 +294,7 @@ export default function SpendingHeatmap({ accountId, accountIds, onSelectDay }) 
           <span className="heatmap-legend-label">More</span>
         </div>
       </div>
+      </LoadingOverlay>
 
       {/* ── Floating Hover Tooltip ── */}
       {hoveredCell && (

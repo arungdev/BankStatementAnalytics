@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { FiRefreshCw, FiLock, FiCheckCircle, FiClock, FiEdit2, FiTrash2, FiChevronRight, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import { PageSkeleton, SkeletonRows, Spinner } from '../components/LoadingState';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { Avatar, Drawer, EmptyState } from "@common/client";
 import './Planning.css';
@@ -183,12 +184,7 @@ export default function Investments() {
   };
 
   if (loading) {
-    return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loader-text">Loading investments...</div>
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Loading investments…" />;
   }
 
   const rds = data?.recurringDeposits ?? [];
@@ -394,10 +390,12 @@ export default function Investments() {
             </div>
 
             {/* Transaction history */}
-            <div style={{ fontSize: '11px', color: T.faint, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px' }}>
-              {loadingTxns ? 'Loading…' : `${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
+            <div style={{ fontSize: '11px', color: T.faint, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: 6 }}>
+              {loadingTxns ? <><Spinner size="xs" /> Loading transactions…</> : `${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
             </div>
-            {!loadingTxns && txns.length === 0 ? (
+            {loadingTxns ? (
+              <SkeletonRows count={4} columns={2} showAvatar label="Loading transactions…" />
+            ) : txns.length === 0 ? (
               <EmptyState icon="📭" title="No transactions" subtitle="No transactions matched this deposit." compact />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>

@@ -4,6 +4,7 @@ import { useState, useCallback, useMemo } from "react";
 import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiDollarSign, FiX } from "react-icons/fi";
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import { SkeletonCardGrid } from '../components/LoadingState';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { Modal, EmptyState, Badge, Button } from '@common/client';
 import './Planning.css';
@@ -166,7 +167,7 @@ export default function Goals() {
 
       {/* Goals Grid */}
       {loading ? (
-        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading goals…</div>
+        <SkeletonCardGrid count={6} columns={3} lines={4} label="Loading goals…" />
       ) : goals.length === 0 ? (
         <div style={{ background: 'var(--surface)', padding: '40px', borderRadius: '14px', border: '1px solid var(--border-color)', textAlign: 'center' }}>
           <EmptyState

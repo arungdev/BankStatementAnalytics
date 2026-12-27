@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { FiPlus, FiEdit2, FiTrash2, FiCalendar, FiChevronLeft, FiChevronRight, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import { PageSkeleton, SkeletonRows } from '../components/LoadingState';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { Avatar, Drawer, EmptyState, Modal } from "@common/client";
 import './Planning.css';
@@ -332,11 +333,7 @@ export default function Budgets() {
   };
 
   if (loading) {
-    return (
-      <div style={{ ...s.page, textAlign: 'center', paddingTop: '80px', color: 'var(--text-muted)' }}>
-        Loading budgets…
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Loading budgets…" />;
   }
 
   const drillBudget = budgets.find((b) => b.id === drill?.id);
@@ -594,9 +591,7 @@ export default function Budgets() {
         </div>
 
         {drillLoading ? (
-          <div style={{ padding: '48px 20px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Loading transactions…
-          </div>
+          <SkeletonRows count={5} columns={2} showAvatar label="Loading transactions…" />
         ) : drillError ? (
           <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: '13px', color: 'var(--danger)' }}>
             {drillError}

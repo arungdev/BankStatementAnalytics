@@ -1,6 +1,7 @@
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from './RequestError';
 import ConfirmDialog from './ConfirmDialog';
+import { SkeletonRows } from './LoadingState';
 import { useState, useCallback, useMemo } from 'react';
 import { FiPlus, FiTrash2 } from "react-icons/fi";
 import api from '../api/client';
@@ -151,7 +152,7 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
 
         {/* Split rows */}
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>Loading splits…</div>
+          <SkeletonRows count={3} columns={2} compact label="Loading splits…" />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '320px', overflowY: 'auto' }}>
             {splits.map((s, idx) => (

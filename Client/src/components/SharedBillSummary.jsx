@@ -4,6 +4,7 @@ import { Drawer } from '@common/client';
 import { FiArrowRight, FiUsers } from 'react-icons/fi';
 import { getSharedBillSummary } from '../api/splits';
 import { currencyFormatter as fmt, formatDate, maskName } from '../utils/format';
+import { LoadingState } from './LoadingState';
 import { usePrivacy } from '../context/usePrivacy';
 import './SharedBills.css';
 
@@ -54,7 +55,7 @@ export default function SharedBillSummary({ accountId = 0, startDate, endDate, r
       <header><div><h2><FiUsers aria-hidden="true" />{report ? 'Shared bills in this period' : 'Shared bill balances'}</h2>
         <p>{scope}{data ? ` · ${data.billCount} ${data.billCount === 1 ? 'bill' : 'bills'}` : ''}</p></div>
         <Link className="shared-bills-link" to="/splits">Bill Splits <FiArrowRight aria-hidden="true" /></Link></header>
-      {!current && <p role="status">Loading shared bills…</p>}
+      {!current && <LoadingState variant="inline" message="Loading shared bills…" style={{ padding: '6px 0' }} />}
       {current?.error && <p role="alert">Could not load shared bills. <button className="shared-bills-link" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
       {data && data.billCount === 0 && <p>No {accountId ? 'bank-linked ' : ''}shared bills{report ? ' dated in this period' : ''}.</p>}
       {data?.billCount > 0 && <>

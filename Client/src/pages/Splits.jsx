@@ -1,6 +1,7 @@
 import { browserStorage } from '../utils/browserStorage.js';
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from '../components/RequestError';
+import { LoadingState, SkeletonRows } from '../components/LoadingState';
 import SplitGroupChat from "../components/splits/SplitGroupChat";
 import PaginatedTable from '../components/PaginatedTable';
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -864,7 +865,7 @@ export default function Splits({ dashboardOnly = false }) {
     <div className="splits-workspace" style={{ marginRight: activityPanelWidth }}>
     <div className="splits-page">
       <RequestError error={loadError} onRetry={loadData} />
-      {loading && <div role="status">Loading shared expenses…</div>}
+      {loading && <LoadingState variant="card" message="Loading shared expenses…" style={{ marginBottom: 16 }} />}
 
       {/* Compact Actions Toolbar (avoids repeating the sticky header title) */}
       {!dashboardOnly && <div className="splits-toolbar-row">
@@ -1884,7 +1885,7 @@ export default function Splits({ dashboardOnly = false }) {
           </div>
 
           {loadingTxs ? (
-            <div style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading transactions...</div>
+            <SkeletonRows count={5} columns={2} compact showAvatar label="Loading transactions…" />
           ) : candidateTxs.length === 0 ? (
             <div style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)' }}>No matching transactions found.</div>
           ) : (

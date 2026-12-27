@@ -8,6 +8,8 @@
  * and theme-aware contrast in both light and dark modes.
  */
 
+import { Skeleton } from './LoadingState';
+
 function resolveTone(valueColor, accent) {
   const raw = String(valueColor || accent || '').toLowerCase();
   if (!raw) return 'primary';
@@ -53,7 +55,7 @@ function resolveTone(valueColor, accent) {
   return 'primary';
 }
 
-export default function StatCard({ label, value, sub, accent, valueColor, onClick, active = false, title }) {
+export default function StatCard({ label, value, sub, accent, valueColor, onClick, active = false, loading = false, title }) {
   // Full INR amounts (e.g. "-₹10,04,845.65") can outgrow narrow tiles; step
   // the font down by length so the value never clips awkwardly.
   const len = String(value ?? '').length;
@@ -63,7 +65,7 @@ export default function StatCard({ label, value, sub, accent, valueColor, onClic
     : len >= 11 ? 'stat-card-value--md'
     : '';
 
-  const clickable = typeof onClick === 'function';
+  const clickable = !loading && typeof onClick === 'function';
   const tone = resolveTone(valueColor, accent);
   const subIsSemantic = Boolean(accent && tone !== 'primary');
 
@@ -77,7 +79,7 @@ export default function StatCard({ label, value, sub, accent, valueColor, onClic
   return (
     <div
       className={className}
-      onClick={onClick}
+      onClick={clickable ? onClick : undefined}
       onKeyDown={clickable ? (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); }
       } : undefined}
@@ -85,15 +87,27 @@ export default function StatCard({ label, value, sub, accent, valueColor, onClic
       tabIndex={clickable ? 0 : undefined}
       title={title}
       aria-pressed={clickable ? active : undefined}
+      aria-busy={loading || undefined}
     >
       <p className="stat-card-label">{label}</p>
-      <p className={`stat-card-value${sizeClass ? ` ${sizeClass}` : ''}${valueColor ? ' has-tone' : ''}`}>
-        {value}
-      </p>
-      {sub && (
-        <p className={`stat-card-sub${subIsSemantic ? ' has-tone' : ''}`}>
-          {sub}
-        </p>
+      {loading ? (
+        <>
+          <div style={{ marginTop: 4, marginBottom: 4 }}>
+            <Skeleton height={26} width="64%" radius={7} />
+          </div>
+          <Skeleton height={11} width="46%" radius={5} />
+        </>
+      ) : (
+        <>
+          <p className={`stat-card-value${sizeClass ? ` ${sizeClass}` : ''}${valueColor ? ' has-tone' : ''}`}>
+            {value}
+          </p>
+          {sub && (
+            <p className={`stat-card-sub${subIsSemantic ? ' has-tone' : ''}`}>
+              {sub}
+            </p>
+          )}
+        </>
       )}
     </div>
   );

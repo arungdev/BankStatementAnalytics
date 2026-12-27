@@ -24,6 +24,7 @@ import {
 
 
 import StatCard from '../components/StatCard';
+import { LoadingState, SkeletonRows } from '../components/LoadingState';
 import { Drawer, EmptyState } from "@common/client";
 import { useChartTheme } from "../theme/chartTheme";
 import { currencyFormatter, isAmountMasked, isNameMasked, maskName } from '../utils/format';
@@ -437,14 +438,9 @@ const Trends = () => {
   // ── Render helpers ─────────────────────────────────────────────────────
   const renderChart = () => {
     if (loadError) return <RequestError error={loadError} onRetry={retry} />;
-    // First load: spinner. Refetch: keep the previous bars, dimmed — no flash.
+    // First load: centered spinner. Refetch: keep previous bars, dimmed — no flash.
     if (loading && !data.length) {
-      return (
-        <div className="chart-loader">
-          <div className="loader-spinner" />
-          <span>Loading data…</span>
-        </div>
-      );
+      return <LoadingState variant="section" message="Loading chart data…" style={{ height: '100%' }} />;
     }
     if (!data.length) {
       return (
@@ -601,10 +597,7 @@ const Trends = () => {
             <TablePageTransition loading={drillLoading} pageKey={drillPage.pageKey}>
             <div className="drilldown-body">
               {drillLoading && drillTransactions.length === 0 ? (
-                <div className="chart-loader">
-                  <div className="loader-spinner" />
-                  <span>Loading transactions…</span>
-                </div>
+                <SkeletonRows count={6} columns={2} showAvatar label="Loading transactions…" />
               ) : drillError ? (<p role="alert">{drillError}</p>) : drillTransactions.length === 0 ? (
                 <div className="chart-empty">
                   <EmptyState icon="📭" title="No transactions found" subtitle={`for ${drillDown.label}.`} compact />

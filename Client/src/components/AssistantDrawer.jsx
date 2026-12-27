@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Drawer } from '@common/client';
 import { Link } from 'react-router-dom';
-import { FiArrowUp, FiBarChart2, FiCheck, FiMessageSquare, FiPaperclip, FiTag, FiX } from 'react-icons/fi';
+import { FiArrowUp, FiBarChart2, FiCheck, FiExternalLink, FiEye, FiMessageSquare, FiMoreHorizontal, FiPaperclip, FiPlus, FiSliders, FiTag, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import ConfirmDialog from './ConfirmDialog';
 import { apiErrorMessage } from '../utils/apiError';
@@ -130,20 +130,23 @@ function AttachmentPicker({ value, onChange, disabled, open, setOpen, trigger })
       event.stopPropagation();
       close();
     }}>
-      <button ref={trigger} type="button" className="btn secondary assistant-attachment-trigger"
-        data-attached={Boolean(selected)} disabled={disabled} aria-expanded={open} aria-controls="assistant-data-options"
-        onClick={() => setOpen(value => !value)}>
-        <FiPaperclip aria-hidden="true" /> {selected?.label || 'Attach data'}
-      </button>
-      {selected && <button type="button" className="assistant-attachment-remove" aria-label="Remove attachment"
-        disabled={disabled} onClick={() => { onChange(''); close(); }}><FiX aria-hidden="true" /></button>}
+      <div className="assistant-attachment-chip" data-attached={Boolean(selected)}>
+        <button ref={trigger} type="button" className="assistant-attachment-trigger"
+          data-attached={Boolean(selected)} disabled={disabled} aria-expanded={open} aria-controls="assistant-data-options"
+          onClick={() => setOpen(current => !current)}>
+          <FiPaperclip size={13} aria-hidden="true" />
+          <span>{selected?.label || 'Attach data'}</span>
+        </button>
+        {selected && <button type="button" className="assistant-attachment-remove" aria-label="Remove attachment"
+          disabled={disabled} onClick={() => { onChange(''); close(); }}><FiX size={13} aria-hidden="true" /></button>}
+      </div>
       <div id="assistant-data-options" className="assistant-attachment-options" hidden={!open}>
         {attachments.map(item => (
           <button key={item.id} type="button" className="assistant-attachment-option"
             aria-pressed={item.id === value} disabled={disabled} onClick={() => { onChange(item.id); close(); }}>
-            <FiBarChart2 aria-hidden="true" />
+            <FiBarChart2 size={15} aria-hidden="true" />
             <span><strong>{item.label}</strong><small>{item.detail}</small></span>
-            {item.id === value && <FiCheck aria-hidden="true" />}
+            {item.id === value && <FiCheck size={15} aria-hidden="true" />}
           </button>
         ))}
       </div>
@@ -408,7 +411,9 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
 
   const renderMessages = (items, offset = 0) => items.map((item, index) => (
     <li key={offset + index} className={item.isAssistant ? 'assistant-reply' : 'assistant-user'}>
-      <strong>{item.isAssistant ? 'Assistant' : 'You'}</strong>
+      {item.isAssistant
+        ? <span className="assistant-role">Assistant</span>
+        : <span className="sr-only">You</span>}
       <p>{masked ? 'Message hidden by privacy mode.' : item.isAssistant
         ? item.text.split(/(\*\*[^*\n]+\*\*)/).map((part, index) => index % 2
           ? <strong key={index}>{part.slice(2, -2)}</strong> : part)
@@ -449,10 +454,17 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
       }}>
         <header className="assistant-top">
           <div className="assistant-context">
-            <span>{page} · {account?.bankName || 'All accounts'}</span>
-            <div className="assistant-actions">
-              <Link to="/settings?tab=ai" onClick={close}>AI settings</Link>
-              <a href="https://aistudio.google.com/rate-limit?timeRange=last-28-days" target="_blank" rel="noreferrer">Gemini limits</a>
+            <span className="assistant-context-chip" title={`${page} · ${account?.bankName || 'All accounts'}`}>
+              <i aria-hidden="true" />
+              <span>{page} · {account?.bankName || 'All accounts'}</span>
+            </span>
+            <div className="assistant-context-links">
+              <Link to="/settings?tab=ai" onClick={close}>
+                <FiSliders size={12} aria-hidden="true" /> AI settings
+              </Link>
+              <a href="https://aistudio.google.com/rate-limit?timeRange=last-28-days" target="_blank" rel="noreferrer">
+                Gemini limits <FiExternalLink size={11} aria-hidden="true" />
+              </a>
             </div>
           </div>
           <div className="assistant-history">
@@ -462,24 +474,28 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
                 {threads.map((item, index) => <option key={item.id} value={item.id}>{masked ? 'Saved conversation ' + (index + 1) : item.title}</option>)}
               </select>
             </label>
-            <Button variant="secondary" disabled={busy || (!thread && !message && !review)} onClick={newChat}>New chat</Button>
+            <Button variant="secondary" disabled={busy || (!thread && !message && !review)} onClick={newChat}>
+              <FiPlus size={14} aria-hidden="true" /> New chat
+            </Button>
             {thread && (
               <details className="assistant-chat-options">
-                <summary>Manage chat</summary>
-                <div className="assistant-actions">
+                <summary aria-label="Manage chat" title="Manage chat">
+                  <FiMoreHorizontal size={16} aria-hidden="true" />
+                </summary>
+                <div className="assistant-chat-menu">
                   <Button variant="secondary" disabled={busy || masked} onClick={() => setRename(thread.title)}>Rename</Button>
-                  <Button variant="secondary" disabled={busy} onClick={deleteThread}>Delete</Button>
+                  <Button variant="danger" disabled={busy} onClick={deleteThread}>Delete</Button>
                 </div>
               </details>
             )}
           </div>
           {rename !== null && !masked && (
-            <form className="assistant-composer" onSubmit={renameThread}>
+            <form className="assistant-rename-form" onSubmit={renameThread}>
               <label htmlFor="assistant-thread-title">Chat title</label>
-              <input id="assistant-thread-title" className="field-input" value={rename}
-                onChange={event => setRename(event.target.value)} maxLength={70} disabled={busy} />
-              <div className="assistant-actions">
-                <Button type="submit" disabled={busy || !rename.trim()}>Save title</Button>
+              <div className="assistant-rename-row">
+                <input id="assistant-thread-title" className="field-input" value={rename}
+                  onChange={event => setRename(event.target.value)} maxLength={70} disabled={busy} />
+                <Button type="submit" disabled={busy || !rename.trim()}>Save</Button>
                 <Button type="button" variant="secondary" onClick={() => setRename(null)}>Cancel</Button>
               </div>
             </form>
@@ -491,10 +507,11 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
             <div className="assistant-welcome">
               <span className="assistant-welcome-icon" aria-hidden="true"><FiMessageSquare size={22} /></span>
               <h3>What would you like to do?</h3>
+              <p className="assistant-welcome-sub">Ask questions about your statements, spending trends, or attach a scoped summary.</p>
               <div className="assistant-prompts">
                 {getAssistantPrompts(path).map(([label, text, data]) => (
                   <button key={label} type="button" className="btn secondary" disabled={busy} onClick={() => prompt(text, data)}>
-                    {data ? <FiBarChart2 aria-hidden="true" /> : <FiMessageSquare aria-hidden="true" />} {label}
+                    {data ? <FiBarChart2 size={14} aria-hidden="true" /> : <FiMessageSquare size={14} aria-hidden="true" />} {label}
                   </button>
                 ))}
               </div>
@@ -504,9 +521,9 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
             {renderMessages(review ? messages.slice(0, review.after) : messages)}
             {review && (
               <>
-                <li className="assistant-user"><strong>You</strong><p>{review.text}</p></li>
+                <li className="assistant-user"><span className="sr-only">You</span><p>{review.text}</p></li>
                 <li className="assistant-reply">
-                  <strong>Category suggestions</strong>
+                  <span className="assistant-role">Category suggestions</span>
                   <SharingDetails reviewKind={review.kind ?? 'transaction'} />
                   {review.previewFingerprint
                     ? <CategoryReview key={review.id} selection={review.selection} kind={review.kind} masked={masked}
@@ -520,32 +537,18 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
               </>
             )}
             {pending && <>
-              <li className="assistant-user"><strong>You</strong><p>{masked ? 'Message hidden by privacy mode.' : pending}</p></li>
-              <li className="assistant-reply assistant-reply-pending" role="status"><span aria-hidden="true" />Assistant is replying…</li>
+              <li className="assistant-user"><span className="sr-only">You</span><p>{masked ? 'Message hidden by privacy mode.' : pending}</p></li>
+              <li className="assistant-reply assistant-reply-pending" role="status">
+                <span className="assistant-typing" aria-hidden="true"><i /><i /><i /></span>
+                <span>Assistant is replying…</span>
+              </li>
             </>}
           </ol>
-          {previewReady && (
-            <div className="assistant-merchant-preview">
-              <div className="assistant-preview-heading">
-                <strong>{attachments.find(item => item.id === attachment)?.label} preview</strong>
-                <small>Only sent when you choose Send with data</small>
-              </div>
-              {approvedLookup && <small>{merchantPreview.data.merchant} · {currencyFormatter.format(merchantPreview.data.totalPaid)}
-                {' · '}{merchantPreview.data.paymentCount} payments</small>}
-            </div>
-          )}
           {error && <p className="assistant-error" role="alert">{error}</p>}
         </div>
 
         <form className="assistant-composer assistant-chat-input" onSubmit={send}>
-          <div className="assistant-actions">
-            {reviewPage && selectedCount > 0 && <button type="button" className="btn secondary" disabled={busy || !canReview} onClick={() => startReview()}>
-              <FiTag aria-hidden="true" /> Categorize{selectedCount ? ' ' + selectedCount + ' selected' : ' selected rows'}
-            </button>}
-            <AttachmentPicker value={attachment} onChange={next => { setAttachment(next); setMerchantPreview(null); setFinancialPreview(null); }} disabled={busy}
-              open={attachmentOpen} setOpen={setAttachmentOpen} trigger={attachmentTrigger} />
-          </div>
-          {merchantGuess && !lookup && <button type="button" className="btn secondary" disabled={busy}
+          {merchantGuess && !lookup && !pending && <button type="button" className="btn secondary assistant-inline-suggestion" disabled={busy}
             onClick={() => openMerchantLookup(merchantGuess)}>
             Preview merchant payments
           </button>}
@@ -553,7 +556,7 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
             <div className="assistant-lookup-card">
               <h4>Merchant payment lookup</h4>
               <label htmlFor="assistant-merchant">Merchant name</label>
-              <div className="assistant-input-line">
+              <div className="assistant-lookup-row">
                 <input id="assistant-merchant" className="field-input" value={merchant} maxLength={120}
                   disabled={busy || masked} onChange={event => { setMerchant(event.target.value); setMerchantPreview(null); }}
                   onKeyDown={event => {
@@ -567,22 +570,6 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
               <small>{masked ? 'Turn off privacy mode to review the payment data.' : 'Preview uses the selected account, or all your accounts when none is selected. It does not contact Gemini.'}</small>
             </div>
           )}
-          {attachment && !lookup && !approvedFinancial && <div className="assistant-preview-ready">
-            <small>{masked ? 'Turn off privacy mode to review the data.' : 'Review the attachment before sharing.'}</small>
-            <button type="button" className="btn secondary" disabled={busy || masked} onClick={previewFinancial}>Preview data</button>
-          </div>}
-          {previewReady && (
-            <div className="assistant-preview-ready">
-              <span role="status">{approvedLookup ? 'Payment data ready to share' : 'Attachment ready to share'}</span>
-              <div className="assistant-actions">
-                <button type="button" className="btn secondary"
-                  onClick={event => viewData('Sharing preview', previewJson, event.currentTarget)}>View preview</button>
-                {approvedLookup && <button type="button" className="btn secondary" disabled={busy}
-                  onClick={() => setMerchantPreview(null)}>Edit merchant</button>}
-              </div>
-            </div>
-          )}
-          {reviewPage && !canReview && !attachment && !message.trim() && <small>Select 1 to 25 {selectionName}{dockWidth ? ' on the page.' : ' before opening Ask AI.'}</small>}
           {attachmentPrompts.length > 0 && !pending && (
             <div className="assistant-attachment-prompts" role="group" aria-label="Suggested messages for this attachment">
               <small>Suggested messages</small>
@@ -594,24 +581,55 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
               </div>
             </div>
           )}
-          {suggestDailySpending && (
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => setAttachment('dailySpending')}>
-              <FiBarChart2 aria-hidden="true" /> Attach highest-spending days
+          {reviewPage && !canReview && !attachment && !message.trim() && <small className="assistant-hint">Select 1 to 25 {selectionName}{dockWidth ? ' on the page.' : ' before opening Ask AI.'}</small>}
+          {suggestDailySpending && !pending && (
+            <button type="button" className="btn secondary assistant-inline-suggestion" disabled={busy} onClick={() => setAttachment('dailySpending')}>
+              <FiBarChart2 size={14} aria-hidden="true" /> Attach highest-spending days
             </button>
           )}
-          {suggestSpendingDrivers && (
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => setAttachment('spendingDrivers')}>
-              <FiBarChart2 aria-hidden="true" /> Attach spending drivers
+          {suggestSpendingDrivers && !pending && (
+            <button type="button" className="btn secondary assistant-inline-suggestion" disabled={busy} onClick={() => setAttachment('spendingDrivers')}>
+              <FiBarChart2 size={14} aria-hidden="true" /> Attach spending drivers
             </button>
           )}
-          {path === '/investments' && !attachment && message.trim() && (
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => setAttachment('investments')}>
-              <FiBarChart2 aria-hidden="true" /> Attach investments summary
+          {path === '/investments' && !attachment && message.trim() && !pending && (
+            <button type="button" className="btn secondary assistant-inline-suggestion" disabled={busy} onClick={() => setAttachment('investments')}>
+              <FiBarChart2 size={14} aria-hidden="true" /> Attach investments summary
             </button>
           )}
-          <div className="assistant-input-line">
+
+          <div className="assistant-composer-box">
+            {attachment && !lookup && !approvedFinancial && !pending && (
+              <div className="assistant-attachment-bar assistant-attachment-bar--pending">
+                <span>{masked ? 'Turn off privacy mode to review the data.' : 'Preview required before sending with data.'}</span>
+                <button type="button" className="assistant-bar-btn" disabled={busy || masked} onClick={previewFinancial}>
+                  <FiEye size={13} aria-hidden="true" /> Preview data
+                </button>
+              </div>
+            )}
+            {previewReady && !pending && (
+              <div className="assistant-attachment-bar assistant-attachment-bar--ready" role="status">
+                <div className="assistant-attachment-bar-meta">
+                  <span className="assistant-ready-dot" aria-hidden="true" />
+                  <span>
+                    <strong>{approvedLookup ? 'Payment data ready' : `${attachments.find(item => item.id === attachment)?.label} ready`}</strong>
+                    {approvedLookup
+                      ? <small>{merchantPreview.data.merchant} · {currencyFormatter.format(merchantPreview.data.totalPaid)} · {merchantPreview.data.paymentCount} payments</small>
+                      : <small>Only sent when you choose Send with data</small>}
+                  </span>
+                </div>
+                <div className="assistant-attachment-bar-actions">
+                  <button type="button" className="assistant-bar-btn"
+                    onClick={event => viewData('Sharing preview', previewJson, event.currentTarget)}>
+                    <FiEye size={13} aria-hidden="true" /> View preview
+                  </button>
+                  {approvedLookup && <button type="button" className="assistant-bar-btn" disabled={busy}
+                    onClick={() => setMerchantPreview(null)}>Edit</button>}
+                </div>
+              </div>
+            )}
             <label htmlFor="assistant-question" className="sr-only">Message</label>
-            <textarea ref={composer} id="assistant-question" className="field-input" rows={2} maxLength={4000}
+            <textarea ref={composer} id="assistant-question" className="assistant-textarea" rows={2} maxLength={4000}
               placeholder="Ask about your finances…"
               value={message} disabled={busy} onChange={event => setMessage(event.target.value)} aria-describedby="assistant-sharing"
               onKeyDown={event => {
@@ -619,14 +637,27 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
                 event.preventDefault();
                 event.currentTarget.form.requestSubmit();
               }} />
-            <Button type="submit" disabled={busy || !message.trim() || (attachment && !previewReady)}
-              aria-label={attachment ? 'Send message with data' : 'Send message'}
-              title={attachment ? 'Send message with data' : 'Send message'}>
-              {attachment ? 'Send with data' : <FiArrowUp size={18} aria-hidden="true" />}
-            </Button>
+            <div className="assistant-composer-toolbar">
+              <div className="assistant-composer-tools">
+                <AttachmentPicker value={attachment} onChange={next => { setAttachment(next); setMerchantPreview(null); setFinancialPreview(null); }} disabled={busy}
+                  open={attachmentOpen} setOpen={setAttachmentOpen} trigger={attachmentTrigger} />
+                {reviewPage && selectedCount > 0 && (
+                  <button type="button" className="assistant-tool-btn" disabled={busy || !canReview} onClick={() => startReview()}>
+                    <FiTag size={13} aria-hidden="true" /> Categorize {selectedCount}
+                  </button>
+                )}
+              </div>
+              <Button type="submit" className="assistant-send-btn" data-labeled={Boolean(attachment)}
+                disabled={busy || !message.trim() || (attachment && !previewReady)}
+                aria-label={attachment ? 'Send message with data' : 'Send message'}
+                title={attachment ? 'Send message with data' : 'Send message'}>
+                {attachment ? <><span>Send with data</span><FiArrowUp size={15} aria-hidden="true" /></> : <FiArrowUp size={17} aria-hidden="true" />}
+              </Button>
+            </div>
           </div>
-          <div id="assistant-sharing">
-            <small>{attachment ? 'This attachment applies to one message.' : 'No new account data attached.'}</small>
+
+          <div id="assistant-sharing" className="assistant-sharing-footer">
+            <small>{attachment ? 'One-time attachment for this message.' : 'No new account data attached.'}</small>
             <SharingDetails attachment={attachment} account={account} />
           </div>
         </form>

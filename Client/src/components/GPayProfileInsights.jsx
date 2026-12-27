@@ -4,6 +4,7 @@ import { FiArrowLeft, FiCheckCircle, FiChevronRight, FiClock, FiGift, FiLink, Fi
 import api from '../api/client';
 import useAsyncResource from '../hooks/useAsyncResource';
 import usePagePreference from '../hooks/usePagePreference';
+import { LoadingState } from './LoadingState';
 import { preferenceValidators } from '../utils/viewPreferences';
 import Pagination from './Pagination';
 import { currencyFormatterFull, maskName } from '../utils/format';
@@ -120,7 +121,7 @@ export default function GPayProfileInsights({ config, syncing, onPanelWidthChang
           <div className="gpay-collection-header"><span className="gpay-collection-icon"><FiClock size={22} /></span><div><h3>Sync history</h3><span>{maskName(config?.profileName || 'Primary GPay')} · {history.data.total} sync runs</span></div></div>
           <div className="gpay-history-toolbar"><span>Select a sync to see its changes.</span><button type="button" className="btn small" onClick={reloadHistory} disabled={history.loading}><FiRefreshCw size={13} className={history.loading ? 'spin' : ''} /> Refresh</button></div>
           {history.error && <div className="gpay-insight-empty" role="alert"><FiXCircle size={28} /><h4>Couldn’t load sync history</h4><p>{message(history.error)}</p><button type="button" className="btn small" onClick={reloadHistory}>Retry</button></div>}
-          {history.loading && !history.hasLoaded && <div className="gpay-insight-loading" role="status"><FiRefreshCw className="spin" size={18} /> Loading sync history…</div>}
+          {history.loading && !history.hasLoaded && <LoadingState variant="section" size="sm" message="Loading sync history…" />}
           {history.hasLoaded && !history.error && !history.data.runs.length && <div className="gpay-insight-empty"><FiClock size={30} /><h4>No sync history yet</h4><p>Future syncs for this profile will appear here with their results and changes.</p></div>}
           <div ref={historyList} className="gpay-history-panel-list">{history.hasLoaded && !history.error && history.data.runs.map(item => <button type="button" key={item.id} data-sync-id={item.id} className="gpay-sync-history-row" onClick={() => { historyRowId.current = item.id; setDetailPage(0); setSelection({ type: 'sync', id: item.id, fromHistory: true }); }}>
             <span><strong>{date(item.startedUtc)}</strong><small>{item.trigger}</small><small className="gpay-history-file">{text(item.fileName || 'Folder check')}</small><small>{item.added} added · {item.updated} updated · {item.bankLinks} linked</small></span><span className={`gpay-sync-status is-${item.status.toLowerCase()}`}>{item.status}</span><FiChevronRight size={16} />
@@ -138,7 +139,7 @@ export default function GPayProfileInsights({ config, syncing, onPanelWidthChang
         </> : <>
           <div className="gpay-collection-header"><span className="gpay-collection-icon"><CollectionIcon size={22} /></span><div><h3>{collectionTitle}</h3><span>{maskName(config?.profileName || 'Primary GPay')} {!details.loading && !details.error && !isSync && `· ${details.data?.total || 0} records`}</span></div></div>
           {!isSync && <label className="gpay-insight-search"><FiSearch size={16} /><input type="search" value={search} maxLength={200} placeholder={`Search ${collectionTitle.toLowerCase()}…`} aria-label={`Search ${collectionTitle.toLowerCase()}`} onChange={event => setSearch(event.target.value)} /></label>}
-          {details.loading && <div className="gpay-insight-loading" role="status"><FiRefreshCw className="spin" size={18} /> Loading details…</div>}
+          {details.loading && <LoadingState variant="section" size="sm" message="Loading details…" />}
           {details.error && <div className="gpay-insight-empty" role="alert"><FiXCircle size={28} /><h4>Couldn’t load details</h4><p>{message(details.error)}</p><button type="button" className="btn small" onClick={reloadDetails}>Retry</button></div>}
           {!details.loading && !details.error && <>
             {run && <>

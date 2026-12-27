@@ -1,5 +1,6 @@
 import { canEditWorkspace } from '../../utils/workspacePermissions';
 import useDeploymentFeature from '../../hooks/useDeploymentFeature';
+import { SkeletonRows } from '../LoadingState';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Drawer, EmptyState, Modal, Tabs, useAuth } from '@common/client';
@@ -76,7 +77,7 @@ export default function AccountStatementActions({ account }) {
           <button type="button" className="btn small" disabled={loadingUploads} onClick={retry}><FiRefreshCw size={13} /> {loadingUploads ? 'Refreshing…' : 'Refresh'}</button>
         </div>
         {loadingUploads ? (
-          <div style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '40px' }}>Loading...</div>
+          <SkeletonRows count={5} columns={2} label="Loading upload history…" />
         ) : (
           <>
             <div style={{ marginBottom: '14px' }}>

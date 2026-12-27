@@ -3,6 +3,7 @@ import { Button } from '@common/client';
 import api from '../api/client';
 import { apiErrorMessage } from '../utils/apiError';
 import { currencyFormatter } from '../utils/format';
+import { LoadingState } from './LoadingState';
 
 const transactionKey = ({ accountId, bankType, bankReference }) =>
   JSON.stringify([accountId, bankType, bankReference]);
@@ -39,7 +40,7 @@ export function CategoryPayloadPreview({ selection, kind, masked, onConfirm, onC
     <div className="assistant-category-preview">
       {masked && <p>Turn off privacy mode to review the data before sharing.</p>}
       {!masked && error && <p role="alert">{error}</p>}
-      {!masked && !error && !preview && <p role="status">Loading sharing preview…</p>}
+      {!masked && !error && !preview && <LoadingState variant="inline" message="Loading sharing preview…" />}
       {!masked && preview && (preview.transactions?.length ? (
         <>
           {preview.provider && <p>Provider: {preview.provider === 'gemini' ? 'Gemini' : preview.provider} · {preview.model}</p>}

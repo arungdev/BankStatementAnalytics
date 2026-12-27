@@ -4,6 +4,7 @@ import { canEditWorkspace } from '../utils/workspacePermissions';
 import useAsyncResource from '../hooks/useAsyncResource';
 import { useOutletContext } from 'react-router-dom';
 import RequestError from '../components/RequestError';
+import { PageSkeleton, SkeletonRows } from '../components/LoadingState';
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -743,12 +744,7 @@ export default function Merchants() {
   };
 
   if (loading) {
-    return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loader-text">Loading merchants...</div>
-      </div>
-    );
+    return <PageSkeleton variant="table" label="Loading merchants…" />;
   }
 
   const term = searchQuery.toLowerCase();
@@ -1670,7 +1666,7 @@ export default function Merchants() {
         modal={typeof window !== 'undefined' && window.innerWidth <= 1024}
       >
         {loadingDetails ? (
-          <div style={{ textAlign: 'center', color: T.muted, marginTop: '40px' }}>Loading details...</div>
+          <SkeletonRows count={6} columns={2} showAvatar label="Loading merchant details…" />
         ) : merchantDetails ? (
           <div>
             {/* Identity header */}

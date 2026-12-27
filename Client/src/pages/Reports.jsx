@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 
 import StatCard from '../components/StatCard';
+import { PageSkeleton, SkeletonRows } from '../components/LoadingState';
 import { Avatar, Drawer, EmptyState, useTheme } from "@common/client";
 import { getToken } from "../theme/chartTheme";
 import { FiDownload, FiArrowRight } from "react-icons/fi";
@@ -386,9 +387,7 @@ export default function Reports() {
         </div>
 
         {loading ? (
-          <div style={{ ...s.card, textAlign: 'center', padding: '60px' }}>
-            <p style={{ margin: 0, color: T.muted, fontSize: '13px' }}>Building report…</p>
-          </div>
+          <PageSkeleton variant="analytics" label="Building report…" />
         ) : !report ? (
           <div style={{ ...s.card, padding: 0 }}>
             <EmptyState icon="📄" title="No report" subtitle="Pick a period to generate a report." />
@@ -728,9 +727,7 @@ export default function Reports() {
 
         <TablePageTransition loading={txLoading} pageKey={txPage.pageKey}>
         {txLoading && txList.length === 0 ? (
-          <div style={{ padding: '48px 20px', textAlign: 'center' }}>
-            <p style={{ margin: 0, fontSize: '13px', color: T.muted }}>Loading transactions…</p>
-          </div>
+          <SkeletonRows count={6} columns={2} showAvatar label="Loading transactions…" />
         ) : txError ? (
           <div style={{ padding: '40px 20px', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: '13px', color: T.red }}>{txError}</p>

@@ -4,6 +4,7 @@ import api from '../api/client';
 import { currencyFormatter, maskName, formatDate } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 import { getCandidateTransactions } from '../api/splits';
+import { SkeletonRows } from './LoadingState';
 import './GPayTakeoutReview.css';
 import GPayActivityTable from './GPayActivityTable';
 import GPayActivityDrawer from './GPayActivityDrawer';
@@ -215,7 +216,7 @@ export default function GPayTakeoutReview({ onRefresh, onTransaction, onPanelWid
     <header className="gpay-review-heading"><h2>GPay Activity</h2><button className="btn btn--outline gpay-review-export" disabled={!data || busy} onClick={exportReport}><FiDownload aria-hidden="true" /> Export all records</button></header>
     {error && <div role="alert" className="gpay-review-error">{error}<button onClick={() => { setError(''); reload().catch(e => setError(message(e))); }}>Retry</button></div>}
     <nav className="gpay-review-tabs" aria-label="Takeout review sections">{tabs.map(([key, label, Icon]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => changeTab(key)}><Icon size={14} aria-hidden="true" />{label}</button>)}</nav>
-    {loadingRecords && !data && <p role="status">Loading source records…</p>}
+    {loadingRecords && !data && <SkeletonRows count={6} columns={3} label="Loading source records…" />}
     {data && <>
       {pagedSection ? <ActivityFilters key={viewId} tab={tab} filters={filters} search={search}
         onSearch={value => { setSearch(value); setPage(0); }} onApply={applyFilters} onClear={() => applyFilters(emptyFilters)} />

@@ -3,6 +3,7 @@ import { Button } from '@common/client';
 import { FiCheckCircle, FiChevronDown, FiExternalLink, FiEye, FiEyeOff, FiKey, FiShield } from 'react-icons/fi';
 import api from '../api/client';
 import { apiErrorMessage } from '../utils/apiError';
+import { LoadingState } from './LoadingState';
 import './TransactionAiSettings.css';
 
 export default function TransactionAiSettings() {
@@ -109,7 +110,7 @@ export default function TransactionAiSettings() {
           </fieldset>
         </form>
       )}
-      {!connection && !error && <p role="status">Loading AI settings…</p>}
+      {!connection && !error && <LoadingState variant="inline" message="Loading AI settings…" />}
       {status && <p className="transaction-ai-success" role="status">{status}</p>}
       {error && <p className="transaction-ai-error" role="alert">{error}</p>}
       <div className="transaction-ai-resources">

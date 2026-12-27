@@ -3,6 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceL
 import { FiTrendingUp, FiAlertTriangle } from "react-icons/fi";
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from '../components/RequestError';
+import { LoadingState } from './LoadingState';
 import api from '../api/client';
 import { currencyFormatter as fmt, isAmountMasked, MASKED_AMOUNT } from '../utils/format';
 
@@ -126,9 +127,7 @@ export default function CashFlowForecast({ accountId, accountIds }) {
 
       {/* Chart */}
       {loading ? (
-        <div style={{ height: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-          Computing projections…
-        </div>
+        <LoadingState variant="section" size="sm" message="Computing projections…" style={{ height: '220px' }} />
       ) : chartData.length === 0 ? (
         <div style={{ height: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
           No forecast data available.

@@ -55,7 +55,7 @@ export default function Login({ options }) {
     }
   };
 
-  if (options.loading) return <div className="boot-splash">Loading sign-in…</div>;
+  if (options.loading) return <div className="boot-splash" role="status" aria-live="polite"><img src="/icon-192.png" alt="Bank Analytics" className="boot-logo" /><div className="boot-spinner" aria-hidden="true" /></div>;
   if (options.unavailable) return <div className="boot-splash">Unable to load sign-in options. Please reload this page.</div>;
   return (
     <div className={`login-page${options.googleOnly ? ' login-page--google' : ''}`}><AuthShell

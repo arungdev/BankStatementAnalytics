@@ -3,6 +3,7 @@ import { startGuardedRequest } from '../utils/guardedRequest';
 import { browserStorage } from '../utils/browserStorage.js';
 import { canEditWorkspace } from '../utils/workspacePermissions';
 import AppearanceSettings from "../components/settings/AppearanceSettings";
+import { LoadingState, PageSkeleton, SkeletonRows } from "../components/LoadingState";
 import ReminderSettings from "../components/settings/ReminderSettings";
 import PrivacySettings from "../components/settings/PrivacySettings";
 import HelpSettings from "../components/settings/HelpSettings";
@@ -1184,7 +1185,7 @@ export default function Settings() {
   const renderTags = () => <TagSettings editTagName={editTagName} editTagNameError={editTagNameError} editingTagId={editingTagId} handleAddTag={handleAddTag} handleDeleteTag={handleDeleteTag} handleUpdateTag={handleUpdateTag} canEdit={canEdit} newTagError={newTagError} newTagName={newTagName} setEditTagName={setEditTagName} setEditTagNameError={setEditTagNameError} setEditingTagId={setEditingTagId} setNewTagError={setNewTagError} setNewTagName={setNewTagName} tags={tags} />;
 
   if (requestedTab === 'backup' && backupEligible && backupStatus === null)
-    return <p role="status">Loading settings…</p>;
+    return <PageSkeleton variant="settings" label="Loading settings…" />;
   if (requestedTab && requestedTab !== activeTab) return <Navigate to="/settings?tab=accounts" replace />;
 
   return (
@@ -1403,7 +1404,7 @@ export default function Settings() {
         modal={false}
       >
         {historyLoading ? (
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Loading…</div>
+          <SkeletonRows count={4} columns={2} label="Loading import history…" />
         ) : historyItems.length === 0 ? (
           <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
             No auto-imports yet. Files picked up from the watch folder will appear here.
@@ -1515,9 +1516,7 @@ export default function Settings() {
               ALL DETECTED PARTICIPANTS &amp; CONTACTS:
             </div>
             {loadingParticipants ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                Loading contacts...
-              </div>
+              <LoadingState variant="section" size="sm" message="Loading contacts…" style={{ padding: '20px 12px' }} />
             ) : (
               <div style={{ maxHeight: '240px', overflowY: 'auto', border: '1px solid var(--border-color, #e5e7eb)', borderRadius: '6px' }}>
                 {participantList

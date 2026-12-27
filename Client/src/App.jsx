@@ -11,6 +11,7 @@ import { FiHelpCircle, FiMessageSquare, FiSearch } from "react-icons/fi";
 import { canEditWorkspace } from "./utils/workspacePermissions";
 import AssistantDrawer from "./components/AssistantDrawer";
 import NoticeHost from "./components/NoticeHost";
+import { PageSkeleton } from "./components/LoadingState";
 import CreateAccount from "./components/CreateAccount";
 const OnboardingGuide = lazy(() => import("./components/OnboardingGuide"));
 const SearchModal = lazy(() => import("./components/SearchModal"));
@@ -414,9 +415,9 @@ function Layout() {
           }}
         >
           <RequestError error={accountsError} onRetry={fetchAccounts} />
-          {accountsLoading && accounts.length === 0 ? <div role="status">Loading accounts…</div> :
+          {accountsLoading && accounts.length === 0 ? <PageSkeleton variant="dashboard" label="Loading accounts…" /> :
           accountsError && accounts.length === 0 ? null :
-          <Suspense fallback={<div role="status" style={{ padding: '24px' }}>Loading page…</div>}><Outlet context={{
+          <Suspense fallback={<PageSkeleton variant="dashboard" label="Loading page…" />}><Outlet context={{
             accounts,
             setAccounts,
             openAddAccount: () => setShowCreate(true),

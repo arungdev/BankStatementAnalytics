@@ -4,6 +4,7 @@ import api from '../api/client';
 import ConfirmDialog from './ConfirmDialog';
 import { Badge, useAuth } from "@common/client";
 import useDeploymentFeature from '../hooks/useDeploymentFeature';
+import { PageSkeleton } from './LoadingState';
 import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 import { apiErrorMessage } from '../utils/apiError';
 
@@ -16,7 +17,7 @@ export default function ProfileSettings() {
   useEffect(() => {
     if (options.googleOnly) api.get('/auth/google/profile').then(({ data }) => setGoogleProfile(data)).catch(() => {});
   }, [options.googleOnly]);
-  if (options.loading) return <p>Loading profile…</p>;
+  if (options.loading) return <PageSkeleton variant="settings" label="Loading profile…" />;
 
   return (
     <div className="profile-groups">

@@ -4,6 +4,7 @@ import { FiChevronRight } from 'react-icons/fi';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import DateRangePicker from './Daterangepicker';
 import RequestError from './RequestError';
+import { LoadingState } from './LoadingState';
 import { currencyFormatter } from '../utils/format';
 import './DashboardSection.css';
 
@@ -21,7 +22,7 @@ export function Panel({ title, description, children, aside }) {
 
 export function SourceState({ resource, children }) {
   if (resource.error) return <RequestError error={resource.error} onRetry={resource.retry} />;
-  return resource.loading ? <p role="status">Loading records…</p> : children;
+  return resource.loading ? <LoadingState variant="card" message="Loading records…" /> : children;
 }
 
 export function Period({ range, onChange }) {

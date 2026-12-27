@@ -11,6 +11,7 @@ import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from '../components/RequestError';
 import api from '../api/client';
 import StatCard from '../components/StatCard';
+import { SkeletonRows } from '../components/LoadingState';
 import CreditCardPanel from '../components/CreditCardPanel';
 import CashFlowForecast from '../components/CashFlowForecast';
 import SharedBillSummary from '../components/SharedBillSummary';
@@ -107,15 +108,6 @@ const fmtK = v => v >= 100000
   : v >= 1000
   ? `₹${(v / 1000).toFixed(0)}k`
   : `₹${v}`;
-
-const Skeleton = ({ w = '100%', h = 16, r = 6 }) => (
-  <div style={{
-    width: w, height: h, borderRadius: r,
-    background: 'linear-gradient(90deg, var(--gray-100) 25%, var(--gray-200) 50%, var(--gray-100) 75%)',
-    backgroundSize: '200% 100%',
-    animation: 'shimmer 1.4s infinite',
-  }} />
-);
 
 export default function Overview() {
   const { selectedAccountId } = useAccount();
@@ -456,34 +448,38 @@ export default function Overview() {
       <div className="ov-stat-row">
         <StatCard
           label="Total Income"
-          value={loading ? '—' : fmt.format(totalIncome)}
+          value={fmt.format(totalIncome)}
           valueColor="#34d399"
+          loading={loading}
           onClick={tilesClickable ? () => openTileDrawer('income') : undefined}
           active={trayOpen && openTile === 'income'}
           title="Show the income transactions behind this total"
         />
         <StatCard
           label="Total spending"
-          value={loading ? '—' : fmt.format(totalSpends)}
+          value={fmt.format(totalSpends)}
           valueColor="#f87171"
+          loading={loading}
           onClick={tilesClickable ? () => openTileDrawer('spend') : undefined}
           active={trayOpen && openTile === 'spend'}
           title="Show the spend transactions behind this total"
         />
         <StatCard
           label="Net cash flow"
-          value={loading ? '—' : `${netPositive ? '+' : ''}${fmt.format(netFlow)}`}
+          value={`${netPositive ? '+' : ''}${fmt.format(netFlow)}`}
           valueColor={netPositive ? '#34d399' : '#f87171'}
-          sub={loading ? '' : 'Income minus spending'}
+          sub="Income minus spending"
           accent={netPositive ? '#34d399' : '#f87171'}
+          loading={loading}
           onClick={tilesClickable ? () => openTileDrawer('net') : undefined}
           active={trayOpen && openTile === 'net'}
           title="Show the income and spend transactions behind this total"
         />
         <StatCard
           label="Transactions"
-          value={loading ? '—' : (data?.totalTransactions ?? 0).toLocaleString('en-IN')}
+          value={(data?.totalTransactions ?? 0).toLocaleString('en-IN')}
           accent={T.indigoSoft}
+          loading={loading}
           onClick={tilesClickable ? () => openTileDrawer('count') : undefined}
           active={trayOpen && openTile === 'count'}
           title="Show every transaction on this account"
@@ -556,9 +552,7 @@ export default function Overview() {
           <div style={s.card}>
             <h2 style={s.cardTitle}>Merchants by spending</h2>
             {loading ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {[...Array(5)].map((_, i) => <Skeleton key={i} h={20} />)}
-              </div>
+              <SkeletonRows count={5} columns={2} compact showAvatar label="Loading top merchants…" />
             ) : topMerchants.length === 0 ? (
               <EmptyState icon="🏬" title="No merchant spend" subtitle="Nothing to rank yet." compact />
             ) : (
@@ -627,9 +621,7 @@ export default function Overview() {
               </button>
             </div>
             {loading ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {[...Array(5)].map((_, i) => <Skeleton key={i} h={20} />)}
-              </div>
+              <SkeletonRows count={5} columns={2} compact showAvatar label="Loading recent transactions…" />
             ) : recent.length === 0 ? (
               <EmptyState icon="📭" title="No recent transactions" subtitle="Nothing to show yet." compact />
             ) : (
@@ -717,10 +709,7 @@ export default function Overview() {
                 {recentHasMore && (
                   <div ref={sentinelRef} style={{ padding: '2px 0 6px' }}>
                     {loadingMore && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '10px 0 4px' }}>
-                        <Skeleton h={20} />
-                        <Skeleton h={20} />
-                      </div>
+                      <SkeletonRows count={2} columns={2} compact showAvatar label="Loading more transactions…" />
                     )}
                   </div>
                 )}
@@ -773,9 +762,7 @@ export default function Overview() {
         </div>
 
         {tileLoading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {[...Array(6)].map((_, i) => <Skeleton key={i} h={20} />)}
-          </div>
+          <SkeletonRows count={6} columns={2} showAvatar label="Loading transactions…" />
         ) : tileError ? (
           <div style={{ padding: '40px 20px', textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: '13px', color: T.red }}>{tileError}</p>
@@ -816,10 +803,7 @@ export default function Overview() {
             {tileHasMore ? (
               <div ref={tileSentinelRef} style={{ padding: '2px 0 6px' }}>
                 {tileLoadingMore && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 8px 4px' }}>
-                    <Skeleton h={20} />
-                    <Skeleton h={20} />
-                  </div>
+                  <SkeletonRows count={2} columns={2} compact showAvatar label="Loading more transactions…" />
                 )}
               </div>
             ) : tileRows.length > TILE_PAGE && (

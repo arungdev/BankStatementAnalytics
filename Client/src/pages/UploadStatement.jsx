@@ -4,6 +4,7 @@ import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
 import { DriveImportHistory, DriveUploadChoice } from '../components/GoogleDriveUpload';
 import { queueDriveUpload, useDriveConnection } from '../hooks/useDriveConnection';
 import RequestError from '../components/RequestError';
+import { Spinner } from '../components/LoadingState';
 import ImportWarnings from '../components/ImportWarnings';
 import PaginatedTable from '../components/PaginatedTable';
 import { useCallback, useId, useState, useRef } from "react";
@@ -340,7 +341,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
                 title={canEdit ? undefined : "Viewers cannot upload statements"}
                 style={{ flex: 1, padding: '12px', fontSize: '15px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
               >
-                {loading ? <span className="spinner" style={{ width: '16px', height: '16px', borderTopColor: '#fff', borderRightColor: '#fff' }}></span> : <FiUploadCloud size={18} />}
+                {loading ? <Spinner size="sm" tone="inverse" /> : <FiUploadCloud size={18} />}
                 {loading ? (queueWithDrive ? "Staging in Drive..." : "Processing...") : queueWithDrive && drive.connected ? "Queue Statement Import" : "Upload Statement"}
               </button>
             </div>

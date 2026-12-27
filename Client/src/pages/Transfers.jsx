@@ -8,6 +8,7 @@ import { currencyFormatter, maskName } from "../utils/format";
 import { usePrivacy } from "../context/usePrivacy";
 import { Drawer, EmptyState, Tabs } from "@common/client";
 import StatCard from "../components/StatCard";
+import { PageSkeleton } from "../components/LoadingState";
 import ConfirmDialog from "../components/ConfirmDialog";
 import "./Planning.css";
 
@@ -172,12 +173,7 @@ export default function Transfers() {
   const highConfidence = visibleSuggestions.filter((p) => p.confidence === "high");
 
   if (loading) {
-    return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loader-text">Looking for transfers between your accounts...</div>
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Looking for transfers between your accounts…" />;
   }
 
   const markedTotal = marked.reduce((sum, p) => sum + (p.amount || 0), 0);

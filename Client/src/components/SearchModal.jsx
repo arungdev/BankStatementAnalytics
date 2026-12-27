@@ -4,6 +4,7 @@ import { dashboardPages } from '../utils/dashboardPages';
 import { FiSearch, FiArrowRight, FiTag, FiCalendar, FiX } from 'react-icons/fi';
 import api from '../api/client';
 import RequestError from './RequestError';
+import { LoadingState } from './LoadingState';
 import { searchResultPath } from '../utils/searchNavigation';
 import { currencyFormatter as fmt, maskName, isAmountMasked, MASKED_AMOUNT } from '../utils/format';
 import './SearchModal.css';
@@ -136,9 +137,7 @@ export default function SearchModal({ isOpen, onClose }) {
         {/* Results Area */}
         <div className="search-modal-body">
           {loading && (
-            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-              Searching across transactions and merchants...
-            </div>
+            <LoadingState variant="section" size="sm" message="Searching transactions and merchants…" style={{ padding: '28px 20px' }} />
           )}
 
           {!loading && !query && (

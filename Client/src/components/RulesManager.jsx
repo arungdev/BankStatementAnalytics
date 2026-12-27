@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { FiPlus, FiEdit2, FiTrash2, FiPlay, FiCheck, FiRefreshCw } from "react-icons/fi";
 import api from '../api/client';
 import ConfirmDialog from './ConfirmDialog';
+import { SkeletonRows } from './LoadingState';
 import { Button, Modal, EmptyState, Switch, Badge } from '@common/client';
 
 
@@ -216,7 +217,9 @@ export default function RulesManager() {
 
       {/* Rules List */}
       {loading ? (
-        <div style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading rules…</div>
+        <div style={{ background: 'var(--surface)', padding: '8px 20px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+          <SkeletonRows count={4} columns={3} label="Loading rules…" />
+        </div>
       ) : rules.length === 0 ? (
         <div style={{ background: 'var(--surface)', padding: '36px', borderRadius: '12px', border: '1px solid var(--border-color)', textAlign: 'center' }}>
           <EmptyState

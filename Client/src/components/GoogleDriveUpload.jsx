@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { FiAlertCircle, FiCheck, FiChevronDown, FiClock, FiFileText, FiLock, FiSearch, FiUploadCloud } from 'react-icons/fi';
 import api from '../api/client';
 import { driveError, useDriveConnection } from '../hooks/useDriveConnection';
+import { LoadingState } from './LoadingState';
 import './GoogleDriveUpload.css';
 
 export function DriveUploadChoice({ connection, queued, keepOriginal, onQueued, onKeepOriginal }) {
@@ -126,7 +127,7 @@ export function DriveImportHistory({ kind, accountId, version = 0, onCompleted }
     <h3>Background Upload History</h3>
     {error && <p className="drive-job-error" role="alert">{error}</p>}
     <div role="status">{notice && <p className="drive-notice"><FiCheck aria-hidden="true" /> {notice}</p>}</div>
-    {!rows.length && !error && <p className="drive-empty">{loaded ? 'No background imports yet.' : 'Loading imports…'}</p>}
+    {!rows.length && !error && (loaded ? <p className="drive-empty">No background imports yet.</p> : <LoadingState variant="inline" message="Loading imports…" style={{ padding: '8px 0' }} />)}
     {rows.length > 0 && <div className="drive-toolbar">
       <div className="drive-filters" role="group" aria-label="Filter imports on this page">
         {filters.map(({ name, icon: Icon, matches }) => <button key={name} type="button"

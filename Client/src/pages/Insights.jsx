@@ -18,6 +18,7 @@ import {
 
 
 import StatCard from '../components/StatCard';
+import { Skeleton, SkeletonRows } from '../components/LoadingState';
 import { Avatar, Drawer, EmptyState, useTheme } from "@common/client";
 import { FiDownload } from "react-icons/fi";
 import { getToken } from "../theme/chartTheme";
@@ -89,18 +90,6 @@ const ChartTooltip = ({ active, payload, nameFormatter }) => {
 
 /* ─── InsightsFilters — rendered in PageHeader's filter row ────────────── */
 
-
-/* Module scope, not inside Insights: a component declared during render gets a fresh
-   identity every render, so React unmounts and remounts the whole skeleton subtree
-   (restarting the shimmer) instead of updating it. Same definition as Overview.jsx. */
-const Skeleton = ({ w = '100%', h = 16, r = 6 }) => (
-  <div style={{
-    width: w, height: h, borderRadius: r,
-    background: 'linear-gradient(90deg, var(--gray-100) 25%, var(--gray-200) 50%, var(--gray-100) 75%)',
-    backgroundSize: '200% 100%',
-    animation: 'shimmer 1.4s infinite',
-  }} />
-);
 
 /* ─── Main Component ────────────────────────────────────────────────────── */
 export default function Insights() {
@@ -315,16 +304,18 @@ export default function Insights() {
         <div className="ins-stat-row">
           <StatCard
             label={groupBy === 'byCategory' ? 'Total spending' : 'Total across groups'}
-            value={loading ? '—' : fmt.format(grandTotal)}
-            sub={loading ? '' : `Across ${chartData.length} ${groupLabel.toLowerCase()}`}
+            value={fmt.format(grandTotal)}
+            sub={`Across ${chartData.length} ${groupLabel.toLowerCase()}`}
+            loading={loading}
             onClick={chartData.length ? () => handleSliceClick(allSpendItem, 'all') : undefined}
             active={trayOpen && selectedItem?.isAll === true}
             title="View all spending transactions in this period"
           />
           <StatCard
             label={`Top ${groupSingular}`}
-            value={loading || !topSpend ? '—' : maskLabel(topSpend.name)}
-            sub={loading || !topSpend ? '' : fmt.format(topSpend.total)}
+            value={!topSpend ? '—' : maskLabel(topSpend.name)}
+            sub={!topSpend ? '' : fmt.format(topSpend.total)}
+            loading={loading}
             accent={T.indigoSoft}
             onClick={topSpend ? () => handleSliceClick(topSpend) : undefined}
             active={trayOpen && !!topSpend && selectedItem?.name === topSpend.name}
@@ -332,13 +323,15 @@ export default function Insights() {
           />
           <StatCard
             label={`Avg per ${groupSingular}`}
-            value={loading ? '—' : fmtK(Math.round(avgSpend))}
-            sub={loading ? '' : `${chartData.length} ${groupLabel.toLowerCase()} tracked`}
+            value={fmtK(Math.round(avgSpend))}
+            sub={`${chartData.length} ${groupLabel.toLowerCase()} tracked`}
+            loading={loading}
           />
           <StatCard
             label="Most transactions"
-            value={loading || !mostFrequent ? '—' : (mostFrequent.count ?? '—')}
-            sub={loading || !mostFrequent ? '' : maskLabel(mostFrequent.name)}
+            value={!mostFrequent ? '—' : (mostFrequent.count ?? '—')}
+            sub={!mostFrequent ? '' : maskLabel(mostFrequent.name)}
+            loading={loading}
             accent={T.greenSoft}
             onClick={mostFrequent ? () => handleSliceClick(mostFrequent) : undefined}
             active={trayOpen && !!mostFrequent && selectedItem?.name === mostFrequent.name}
@@ -570,10 +563,7 @@ export default function Insights() {
             {/* Transaction list */}
         <TablePageTransition loading={txLoading} pageKey={txPage.pageKey}>
         {txLoading && txList.length === 0 ? (
-              <div style={{ padding: '48px 20px', textAlign: 'center' }}>
-                <div style={{ width: '28px', height: '28px', borderRadius: '50%', border: `3px solid ${T.indigoDim}`, borderTopColor: 'var(--primary)', animation: 'spin 0.7s linear infinite', margin: '0 auto 12px' }} />
-                <p style={{ margin: 0, fontSize: '13px', color: T.muted }}>Loading transactions…</p>
-              </div>
+              <SkeletonRows count={6} columns={2} showAvatar label="Loading transactions…" />
             ) : txError ? (
               <div style={{ padding: '40px 20px', textAlign: 'center' }}>
                 <p style={{ margin: 0, fontSize: '13px', color: T.red }}>{txError}</p>

@@ -9,6 +9,7 @@ import { currencyFormatter, maskName } from "../utils/format";
 import { usePrivacy } from "../context/usePrivacy";
 import { Avatar, Badge, Drawer, EmptyState, Modal, Tabs } from "@common/client";
 import StatCard from "../components/StatCard";
+import { PageSkeleton, SkeletonRows } from "../components/LoadingState";
 import ConfirmDialog from "../components/ConfirmDialog";
 import "./Planning.css";
 
@@ -177,12 +178,7 @@ export default function Bills() {
   };
 
   if (loading) {
-    return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loader-text">Loading bills...</div>
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Loading bills…" />;
   }
 
   // Card bills come pre-filtered by the server (unpaid, due within 7 days or overdue).
@@ -650,7 +646,7 @@ export default function Bills() {
             </div>
 
             {loadingTxns ? (
-              <div style={{ textAlign: "center", color: "var(--text-muted)", marginTop: "40px" }}>Loading transactions...</div>
+              <SkeletonRows count={5} columns={2} showAvatar label="Loading transactions…" />
             ) : billTxns.length === 0 ? (
               <EmptyState icon="📭" title="No payments" message="No matching transactions found for this bill." />
             ) : (

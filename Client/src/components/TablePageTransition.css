@@ -1,8 +1,85 @@
-.table-page-transition { position: relative; min-height: 90px; }
-.table-page-content { animation: table-page-enter 220ms ease-out both; transition: opacity 160ms ease; }
-.table-page-content.is-loading { opacity: .35; }
-.table-page-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text-main); font-size: 13px; font-weight: 600; pointer-events: none; }
-.table-page-spinner { width: 18px; height: 18px; border: 2px solid var(--border-color); border-top-color: var(--primary); border-radius: 50%; animation: table-page-spin 700ms linear infinite; }
-@keyframes table-page-enter { from { opacity: .3; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes table-page-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .table-page-content, .table-page-spinner { animation: none; transition: none; } }
+.table-page-transition {
+  position: relative;
+  min-height: 90px;
+}
+
+.table-page-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--loading-track);
+  overflow: hidden;
+  z-index: 2;
+}
+
+.table-page-track::after {
+  content: '';
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  animation: ui-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+.table-page-content {
+  animation: table-page-enter 220ms ease-out both;
+  transition: opacity 160ms ease;
+}
+
+.table-page-content.is-loading {
+  opacity: 0.42;
+}
+
+.table-page-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.table-page-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--loading-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@keyframes table-page-enter {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-page-content,
+  .table-page-track::after {
+    animation: none;
+    transition: none;
+  }
+
+  .table-page-track::after {
+    width: 100%;
+    opacity: 0.45;
+  }
+}

@@ -21,6 +21,7 @@ import { getUploads, revertStatement, retryAutoImport } from "../api/statements"
 
 import Pagination from "../components/Pagination";
 import TablePageTransition from "../components/TablePageTransition";
+import { PageSkeleton, SkeletonRows, Spinner } from "../components/LoadingState";
 import CategoryPicker from "../components/CategoryPicker";
 import SplitTransactionModal from "../components/SplitTransactionModal";
 import TransactionGPayContext from "../components/TransactionGPayContext";
@@ -390,12 +391,7 @@ export default function Transactions() {
   const totalTransactions = transactionData.totalCount || 0;
 
   if (loading && !hasLoaded) {
-    return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loader-text">Loading transactions...</div>
-      </div>
-    );
+    return <PageSkeleton variant="table" label="Loading transactions…" />;
   }
 
   if (effectiveAccountId == null) {
@@ -730,7 +726,12 @@ export default function Transactions() {
           setSearchParams(next, { replace: true });
         }}>Clear import filter</button>
       </div>}
-      {loading && hasLoaded && <div role="status">Refreshing transactions…</div>}
+      {loading && hasLoaded && (
+        <div className="ui-loading-bar-pill" role="status" aria-live="polite">
+          <Spinner size="xs" />
+          <span>Refreshing transactions…</span>
+        </div>
+      )}
       <style>{`
         .tx-page-shell {
           container-type: inline-size;
@@ -1694,7 +1695,7 @@ export default function Transactions() {
         modal={typeof window !== 'undefined' && window.innerWidth <= 1024}
       >
         {loadingUploads ? (
-          <div style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '40px' }}>Loading...</div>
+          <SkeletonRows count={5} columns={2} label="Loading upload history…" />
         ) : (
           <>
             <div style={{ marginBottom: '14px' }}>
