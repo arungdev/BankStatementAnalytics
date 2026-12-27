@@ -22,9 +22,9 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/accounts/{id}/supported-formats
         [HttpGet("{id}/supported-formats")]
-        public IActionResult GetSupportedFormats(int id)
+        public IActionResult GetSupportedFormats(long id)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account)) return NotFound();
 
             // Registry-driven so new parser registrations (e.g. PDF) flow to the
@@ -121,9 +121,9 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/accounts/{id}
         [HttpGet("{id}")]
-        public IActionResult GetById(int id)
+        public IActionResult GetById(long id)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account))
                 return NotFound();
 
@@ -161,9 +161,9 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // PUT: api/accounts/{id}  — rename the account holder
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(int id, [FromBody] UpdateAccountRequest request)
+        public async Task<IActionResult> Update(long id, [FromBody] UpdateAccountRequest request)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account))
                 return NotFound();
 
@@ -236,10 +236,10 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // Account passwords are available independently of host-folder access.
         [HttpPut("{id}/statement-password")]
-        public async Task<IActionResult> UpdateStatementPassword(int id, [FromBody] StatementPasswordRequest request,
+        public async Task<IActionResult> UpdateStatementPassword(long id, [FromBody] StatementPasswordRequest request,
             [FromServices] WatchFolderImportService watcher)
         {
-            var account = Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account)) return NotFound();
             if (request?.Password == null || request.Password.Length > 200)
                 return BadRequest(new { message = "Supply a password of at most 200 characters, or an empty string to clear it." });
@@ -257,10 +257,10 @@ namespace BankStatementAnalytics.Controllers.Api
         // PUT: api/accounts/{id}/auto-import  — configure the watch folder the
         // background importer sweeps for this account, plus the optional PDF password.
         [HttpPut("{id}/auto-import"), RequiresDeploymentFeature(DeploymentFeature.HostFiles)]
-        public async Task<IActionResult> UpdateAutoImport(int id, [FromBody] UpdateAutoImportRequest request,
+        public async Task<IActionResult> UpdateAutoImport(long id, [FromBody] UpdateAutoImportRequest request,
             [FromServices] WatchFolderImportService watcher)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account))
                 return NotFound();
 
@@ -321,9 +321,9 @@ namespace BankStatementAnalytics.Controllers.Api
         // DELETE: api/accounts/{id}  — removes the account and all of its parsed
         // transactions, uploads (DB rows + files), mirroring the upload-revert cleanup.
         [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete(int id)
+        public async Task<IActionResult> Delete(long id)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)id);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(id);
             if (account is null || !Owns(account))
                 return NotFound();
 
@@ -375,14 +375,38 @@ namespace BankStatementAnalytics.Controllers.Api
                 }
                 else
                 {
+                    // Prevent FK_805D9587 failure if a recurring bill points to this merchant.
+                    await session.CreateQuery(
+                            "update RecurringBill set CounterParty = null where CounterParty.Id = :mid")
+                        .SetParameter("mid", merchantId)
+                        .ExecuteUpdateAsync();
                     await session.DeleteAsync(merchant);
                 }
             }
+
+            // Clean up dependent account-scoped rows so no orphans remain.
+            await session.CreateQuery("delete from CardStatementSummary where AccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateQuery("delete from ImportHistory where AccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateQuery("delete from TransactionSplit where ParentAccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateQuery(
+                    "update SplitGroup set ParentAccountId = null, ParentBankReference = null, ParentBankType = null, ParentTransactionType = null where ParentAccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateQuery(
+                    "update SplitGroupMember set LinkedAccountId = null, LinkedBankReference = null, LinkedBankType = null, LinkedTransactionType = null where LinkedAccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateQuery("update Account set SharedLimitAccountId = null where SharedLimitAccountId = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
+            await session.CreateSQLQuery("delete from gpay_settlement_allocations where accountid = :aid")
+                .SetParameter("aid", accountId).ExecuteUpdateAsync();
 
             var uploads = session.Query<Models.Upload>()
                 .Where(u => u.AccountId == id)
                 .ToList();
 
+            var filesToDelete = new List<string>();
             foreach (var upload in uploads)
             {
                 if (upload.TransactionId.HasValue)
@@ -392,7 +416,8 @@ namespace BankStatementAnalytics.Controllers.Api
                         await session.DeleteAsync(uploadTx);
                 }
 
-                UploadStorage.DeleteFile(upload.StoredName);
+                if (!string.IsNullOrEmpty(upload.StoredName))
+                    filesToDelete.Add(upload.StoredName);
 
                 await session.DeleteAsync(upload);
             }
@@ -400,6 +425,10 @@ namespace BankStatementAnalytics.Controllers.Api
             await session.DeleteAsync(account);
 
             await sessionTx.CommitAsync();
+
+            // Delete physical files only after the DB transaction commits successfully.
+            foreach (var storedName in filesToDelete)
+                UploadStorage.DeleteFile(storedName);
 
             return Ok(new { message = "Account deleted." });
         }

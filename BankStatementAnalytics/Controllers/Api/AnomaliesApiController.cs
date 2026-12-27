@@ -19,6 +19,9 @@ namespace BankStatementAnalytics.Controllers.Api
         [HttpGet]
         public IActionResult GetAnomalies([FromQuery] int lookbackDays = 90)
         {
+            if (lookbackDays < 1 || lookbackDays > 3650)
+                return BadRequest("lookbackDays must be between 1 and 3650.");
+
             var alerts = _service.DetectAnomalies(CurrentUserId, lookbackDays);
             return Ok(alerts);
         }

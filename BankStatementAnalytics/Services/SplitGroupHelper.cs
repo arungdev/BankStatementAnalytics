@@ -73,6 +73,53 @@ namespace BankStatementAnalytics.Services
         }
 
         /// <summary>
+        /// Retrieves settled repayment amounts keyed by the linked bank transaction.
+        /// Uses PaidAmount when present (falling back to AssignedAmount if zero), capped
+        /// against the transaction's gross credit when applied via <see cref="GetNetIncome"/>.
+        /// </summary>
+        public static async Task<Dictionary<TransactionKey, decimal>> GetSettledRepaymentAmountsAsync(
+            NHibernate.ISession session,
+            IEnumerable<long> accountIds)
+        {
+            var ids = accountIds as IList<long> ?? accountIds.ToList();
+            if (ids.Count == 0) return new Dictionary<TransactionKey, decimal>();
+
+            var members = await session.Query<SplitGroupMember>()
+                .Where(m => m.LinkedAccountId != null
+                         && ids.Contains(m.LinkedAccountId.Value)
+                         && m.LinkedBankReference != null
+                         && m.IsSettled
+                         && m.PaidAmount > 0)
+                .Select(m => new { m.LinkedAccountId, m.LinkedBankReference, m.LinkedBankType, m.PaidAmount })
+                .ToListAsync();
+
+            var dict = new Dictionary<TransactionKey, decimal>();
+            foreach (var m in members)
+            {
+                var key = new TransactionKey(m.LinkedAccountId!.Value, m.LinkedBankReference!, m.LinkedBankType ?? string.Empty);
+                dict[key] = dict.TryGetValue(key, out var existing) ? existing + m.PaidAmount : m.PaidAmount;
+            }
+            return dict;
+        }
+
+        /// <summary>
+        /// Calculates net income after deducting settled friend repayments linked to this credit,
+        /// capped so a credit can never turn negative.
+        /// </summary>
+        public static decimal GetNetIncome(
+            long accountId,
+            string bankReference,
+            string bankType,
+            decimal grossCredit,
+            Dictionary<TransactionKey, decimal> repaymentOffsets)
+        {
+            var key = new TransactionKey(accountId, bankReference, bankType ?? string.Empty);
+            if (repaymentOffsets.TryGetValue(key, out var repaid))
+                return Math.Max(0m, grossCredit - repaid);
+            return grossCredit;
+        }
+
+        /// <summary>
         /// Calculates the net expense of a transaction after deducting settled repayments from friends.
         /// </summary>
         public static decimal GetNetSpend(

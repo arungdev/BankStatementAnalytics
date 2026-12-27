@@ -7,6 +7,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useOutletContext } from 'react-router-dom';
 import { FiPlus, FiCheck, FiX, FiUsers, FiAlertCircle, FiTrash2, FiLink, FiScissors, FiSearch, FiUserPlus, FiCheckCircle, FiUploadCloud, FiDownload, FiRefreshCw, FiChevronRight, FiLayers, FiArrowDownLeft, FiArrowUpRight, FiSmartphone } from "react-icons/fi";
 import api from '../api/client';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { notify } from '../utils/notify';
 import { currencyFormatter, currencyFormatterFull, maskName } from '../utils/format';
 import { usePrivacy } from '../context/usePrivacy';
 import { DriveImportHistory, DriveUploadChoice } from '../components/GoogleDriveUpload';
@@ -84,6 +86,7 @@ export default function Splits({ dashboardOnly = false }) {
   const [groupViewSubTab, setGroupViewSubTab] = usePagePreference('splits', 'groupTab', 'chat', { scope: 'workspace', validate: oneOf('chat', 'expenses') });
   const [selectedSplitDetail, setSelectedSplitDetail] = useState(null);
   const [linkedTransaction, setLinkedTransaction] = useState(null);
+  const [confirmSplitAction, setConfirmSplitAction] = useState(null);
   const [activityPanelWidth, setActivityPanelWidth] = useState(0);
 
   const canImportFromServer = useDeploymentFeature('hostFiles');
@@ -381,7 +384,7 @@ export default function Splits({ dashboardOnly = false }) {
 
   const handleSaveBillGroup = async () => {
     if (!newGroupName.trim()) {
-      alert('Please enter a Group Name (e.g. Flatmates, Goa Trip, Office Lunch).');
+      notify('Please enter a Group Name (e.g. Flatmates, Goa Trip, Office Lunch).');
       return;
     }
     const validMembers = newGroupMembers.filter(m => m.name.trim().length > 0);
@@ -398,24 +401,34 @@ export default function Splits({ dashboardOnly = false }) {
       setActiveTab('billGroups');
     } catch (err) {
       console.error('Failed to create group', err);
-      alert('Failed to create group.');
+      notify('Failed to create group.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleDeleteBillGroup = async (groupId) => {
-    if (!window.confirm('Delete this group? Splits inside will become standalone and not lost.')) return;
+  const executeDeleteBillGroup = async (groupId) => {
+    setConfirmSplitAction(null);
     setBusy(true);
     try {
       await deleteBillGroup(groupId);
       loadData();
     } catch (err) {
       console.error('Failed to delete group', err);
-      alert('Failed to delete group.');
+      notify('Failed to delete group.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleDeleteBillGroup = (groupId) => {
+    setConfirmSplitAction({
+      title: 'Delete group',
+      message: 'Delete this group? Splits inside will become standalone and not lost.',
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: () => executeDeleteBillGroup(groupId),
+    });
   };
 
   // ── Add Member to existing Group ──
@@ -428,7 +441,7 @@ export default function Splits({ dashboardOnly = false }) {
 
   const handleSaveMemberToGroup = async () => {
     if (!newMemberName.trim()) {
-      alert('Please enter a name for the member.');
+      notify('Please enter a name for the member.');
       return;
     }
     setBusy(true);
@@ -441,7 +454,7 @@ export default function Splits({ dashboardOnly = false }) {
       loadData();
     } catch (err) {
       console.error('Failed to add member to group', err);
-      alert('Failed to add member to group.');
+      notify('Failed to add member to group.');
     } finally {
       setBusy(false);
     }
@@ -617,12 +630,26 @@ export default function Splits({ dashboardOnly = false }) {
   const handleSelectTransactionFromPicker = async (tx) => {
     if (linkingMemberContext) {
       if (busy) return;
-      if (linkingMemberContext.member.isUser && !window.confirm('This participant was imported as you. Linking an incoming repayment will treat them as another person and remove their assigned amount from Your share. Continue?')) return;
-      // Linking an existing member's share
-      const linked = await handleLinkTxToMember(linkingMemberContext.groupId, linkingMemberContext.member.id, tx);
-      if (!linked) return;
-      setPickerModalOpen(false);
-      setLinkingMemberContext(null);
+      const doLink = async () => {
+        const linked = await handleLinkTxToMember(linkingMemberContext.groupId, linkingMemberContext.member.id, tx);
+        if (!linked) return;
+        setPickerModalOpen(false);
+        setLinkingMemberContext(null);
+      };
+      if (linkingMemberContext.member.isUser) {
+        setConfirmSplitAction({
+          title: 'Link incoming repayment',
+          message: 'This participant was imported as you. Linking an incoming repayment will treat them as another person and remove their assigned amount from Your share. Continue?',
+          confirmLabel: 'Continue',
+          danger: false,
+          onConfirm: () => {
+            setConfirmSplitAction(null);
+            doLink();
+          },
+        });
+        return;
+      }
+      await doLink();
       return;
     }
 
@@ -691,7 +718,7 @@ export default function Splits({ dashboardOnly = false }) {
 
   const handleSaveGroup = async () => {
     if (!formTitle.trim()) {
-      alert('Please enter a title for the split group.');
+      notify('Please enter a title for the split group.');
       return;
     }
     const total = parseFloat(formTotal) || 0;
@@ -734,7 +761,7 @@ export default function Splits({ dashboardOnly = false }) {
       else setActiveTab('splits');
     } catch (err) {
       console.error('Failed to create split group', err);
-      alert('Failed to save split group.');
+      notify('Failed to save split group.');
     } finally {
       setBusy(false);
     }
@@ -754,15 +781,15 @@ export default function Splits({ dashboardOnly = false }) {
       return true;
     } catch (err) {
       console.error('Failed to link transaction', err);
-      alert(err.response?.data?.message || 'Failed to link transaction.');
+      notify(err.response?.data?.message || 'Failed to link transaction.');
       return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleUnlinkTx = async (groupId, memberId) => {
-    if (!window.confirm('Unlink this payment and mark pending?')) return;
+  const executeUnlinkTx = async (groupId, memberId) => {
+    setConfirmSplitAction(null);
     setBusy(true);
     try {
       await unlinkTransactionFromMember(groupId, memberId);
@@ -774,17 +801,38 @@ export default function Splits({ dashboardOnly = false }) {
     }
   };
 
-  const handleDeleteGroup = async (id) => {
-    if (!window.confirm('Delete this split? This cannot be undone.')) return;
+  const handleUnlinkTx = (groupId, memberId) => {
+    setConfirmSplitAction({
+      title: 'Unlink payment',
+      message: 'Unlink this payment and mark pending?',
+      confirmLabel: 'Unlink',
+      danger: true,
+      onConfirm: () => executeUnlinkTx(groupId, memberId),
+    });
+  };
+
+  const executeDeleteGroup = async (id, afterDelete) => {
+    setConfirmSplitAction(null);
     setBusy(true);
     try {
       await deleteSplitGroup(id);
+      afterDelete?.();
       loadData();
     } catch (err) {
       console.error('Failed to delete split', err);
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleDeleteGroup = (id, afterDelete) => {
+    setConfirmSplitAction({
+      title: 'Delete split',
+      message: 'Delete this split? This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: () => executeDeleteGroup(id, afterDelete),
+    });
   };
 
   const handleToggleSettled = async (groupId, member) => {
@@ -2429,10 +2477,18 @@ export default function Splits({ dashboardOnly = false }) {
                         {!isImportedSplit(activeSplitDetail) && <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                           <button
                             type="button"
-                            onClick={async () => {
-                              if (!window.confirm(`Delete ${m.participantName}'s share?`)) return;
-                              await deleteSplitMember(activeSplitDetail.id, m.id);
-                              loadData();
+                            onClick={() => {
+                              setConfirmSplitAction({
+                                title: 'Remove participant',
+                                message: `Delete ${m.participantName}'s share?`,
+                                confirmLabel: 'Remove',
+                                danger: true,
+                                onConfirm: async () => {
+                                  setConfirmSplitAction(null);
+                                  await deleteSplitMember(activeSplitDetail.id, m.id);
+                                  loadData();
+                                },
+                              });
                             }}
                             style={{ background: 'none', border: 'none', color: 'var(--danger, #ef4444)', cursor: 'pointer' }}
                             title="Remove participant"
@@ -2452,8 +2508,7 @@ export default function Splits({ dashboardOnly = false }) {
                 type="button"
                 className="btn btn--outline"
                 onClick={() => {
-                  handleDeleteGroup(activeSplitDetail.id);
-                  setSelectedSplitDetail(null);
+                  handleDeleteGroup(activeSplitDetail.id, () => setSelectedSplitDetail(null));
                 }}
                 style={{ color: 'var(--danger, #ef4444)', borderColor: 'var(--border, #e5e7eb)' }}
               >
@@ -2472,6 +2527,15 @@ export default function Splits({ dashboardOnly = false }) {
       </Drawer>
 
       <LinkedTransactionDrawer link={linkedTransaction} onClose={() => setLinkedTransaction(null)} />
+      <ConfirmDialog
+        open={!!confirmSplitAction}
+        title={confirmSplitAction?.title}
+        message={confirmSplitAction?.message}
+        confirmLabel={confirmSplitAction?.confirmLabel}
+        danger={confirmSplitAction?.danger}
+        onConfirm={() => confirmSplitAction?.onConfirm?.()}
+        onCancel={() => setConfirmSplitAction(null)}
+      />
     </div>
     </div>
   );

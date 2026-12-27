@@ -30,6 +30,7 @@ import ProfileSettings from "../components/ProfileSettings";
 
 import NetworkSettings from "../components/NetworkSettings";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { notify } from "../utils/notify";
 import RulesManager from "../components/RulesManager";
 import TransactionAiSettings from "../components/TransactionAiSettings";
 import { getBackupStatus, downloadBackup, restoreBackup, readApiError } from "../api/backup";
@@ -53,10 +54,10 @@ const SECTION_GROUPS = [
    "what lives here" shown under the label so a section can be picked without
    opening it first. */
 const SECTIONS = [
-  { id: 'accounts', group: 'finance', label: 'Accounts', hint: 'Banks, cards & auto-import', icon: <FiCreditCard size={17} />, title: 'Accounts', subtitle: 'Your linked bank accounts, card details, and automatic statement imports.' },
-  { id: 'categories', group: 'finance', label: 'Categories', hint: 'How spending is grouped', icon: <FiTag size={17} />, title: 'Categories', subtitle: 'Organize your spending into categories and sub-categories.' },
-  { id: 'tags', group: 'finance', label: 'Tags', hint: 'Labels & transaction flags', icon: <FiBookmark size={17} />, title: 'Tags', subtitle: 'Manage tags used to label and filter your transactions.' },
-  { id: 'rules', group: 'finance', label: 'Rules', hint: 'Auto-categorization & tagging', icon: <FiZap size={17} />, title: 'Categorization Rules', subtitle: 'Automatically categorize, tag, and annotate transactions on import.' },
+  { id: 'accounts', group: 'finance', label: 'Accounts', hint: 'Banks, cards & imports', icon: <FiCreditCard size={17} />, title: 'Accounts', subtitle: 'Your linked bank accounts, card details, and automatic statement imports.' },
+  { id: 'categories', group: 'finance', label: 'Categories', hint: 'Spending groups', icon: <FiTag size={17} />, title: 'Categories', subtitle: 'Organize your spending into categories and sub-categories.' },
+  { id: 'tags', group: 'finance', label: 'Tags', hint: 'Labels & flags', icon: <FiBookmark size={17} />, title: 'Tags', subtitle: 'Manage tags used to label and filter your transactions.' },
+  { id: 'rules', group: 'finance', label: 'Rules', hint: 'Auto-categorization', icon: <FiZap size={17} />, title: 'Categorization Rules', subtitle: 'Automatically categorize, tag, and annotate transactions on import.' },
   { id: 'ai', group: 'finance', edit: true, label: 'AI Assistant', hint: 'Provider, model, and key', icon: <FiZap size={17} />, title: 'AI Assistant', subtitle: 'Manage your connection for chat, financial summaries, and category suggestions.' },
   { id: 'reminders', group: 'preferences', label: 'Reminders', hint: 'Bill due alerts', icon: <FiBell size={17} />, title: 'Bill reminders', subtitle: 'Get a desktop notification when a recurring bill is due soon.' },
   { id: 'privacy', group: 'preferences', label: 'Privacy', hint: 'What the eye icon hides', icon: <FiEyeOff size={17} />, title: 'Privacy', subtitle: 'Control what is hidden on screen when someone is looking over your shoulder.' },
@@ -300,11 +301,11 @@ export default function Settings() {
       sharedLimitAccountId: d.sharedLimitAccountId === "" || d.sharedLimitAccountId == null ? null : Number(d.sharedLimitAccountId),
     };
     if (body.statementDay != null && (isNaN(body.statementDay) || body.statementDay < 1 || body.statementDay > 31)) {
-      alert("Statement day must be between 1 and 31.");
+      notify("Statement day must be between 1 and 31.");
       return;
     }
     if (body.creditLimit != null && (isNaN(body.creditLimit) || body.creditLimit < 0)) {
-      alert("Credit limit cannot be negative.");
+      notify("Credit limit cannot be negative.");
       return;
     }
     try {
@@ -318,7 +319,7 @@ export default function Settings() {
       setCardDrafts(prev => { const next = { ...prev }; delete next[acc.id]; return next; });
     } catch (err) {
       console.error("Failed to update card settings", err);
-      alert(err.response?.data || "Failed to update card settings. Please try again.");
+      notify(err.response?.data || "Failed to update card settings. Please try again.");
     }
   };
 
@@ -404,7 +405,7 @@ export default function Settings() {
       setGpayConfig(res.data);
     } catch (err) {
       console.error("Failed to toggle Google Pay auto-import", err);
-      alert("Failed to update Google Pay auto-import.");
+      notify("Failed to update Google Pay auto-import.");
     }
   };
 
@@ -419,7 +420,7 @@ export default function Settings() {
       setTimeout(() => setGpayMessage(null), 4000);
     } catch (err) {
       console.error("Failed to save Google Pay auto-import", err);
-      alert(err.response?.data?.message || "Failed to update Google Pay auto-import.");
+      notify(err.response?.data?.message || "Failed to update Google Pay auto-import.");
     }
   };
 
@@ -449,7 +450,7 @@ export default function Settings() {
         const res = await browseFolders();
         setBrowse({ accId: 'gpay', ...res.data, error: null });
       } catch {
-        alert("Could not open the folder browser.");
+        notify("Could not open the folder browser.");
       }
     }
   };
@@ -479,7 +480,7 @@ export default function Settings() {
       setAutoDrafts(prev => { const next = { ...prev }; delete next[acc.id]; return next; });
     } catch (err) {
       console.error("Failed to update auto-import settings", err);
-      alert(err.response?.data?.message || "Failed to update auto-import settings. Please try again.");
+      notify(err.response?.data?.message || "Failed to update auto-import settings. Please try again.");
     }
   };
 
@@ -496,7 +497,7 @@ export default function Settings() {
           : a));
     } catch (err) {
       console.error("Failed to toggle auto-import", err);
-      alert("Failed to update auto-import. Please try again.");
+      notify("Failed to update auto-import. Please try again.");
     }
   };
 
@@ -510,7 +511,7 @@ export default function Settings() {
       await triggerAutoImportSweep();
     } catch (err) {
       console.error("Failed to trigger import sweep", err);
-      alert("Could not start the import. Please try again.");
+      notify("Could not start the import. Please try again.");
     } finally {
       setSweeping(prev => { const next = { ...prev }; delete next[acc.id]; return next; });
     }
@@ -542,7 +543,7 @@ export default function Settings() {
       setRetryPw(prev => { const next = { ...prev }; delete next[fail.id]; return next; });
       if (historyAcc) loadHistory(historyAcc);
     } catch (err) {
-      alert(err.response?.data?.message || "Retry failed. Please try again.");
+      notify(err.response?.data?.message || "Retry failed. Please try again.");
     } finally {
       setRetrying(prev => { const next = { ...prev }; delete next[fail.id]; return next; });
     }
@@ -573,7 +574,7 @@ export default function Settings() {
         const res = await browseFolders();
         setBrowse({ accId: acc.id, ...res.data, error: null });
       } catch {
-        alert("Could not open the folder browser.");
+        notify("Could not open the folder browser.");
       }
     }
   };
@@ -592,14 +593,14 @@ export default function Settings() {
       return;
     }
     if (typeof Notification === "undefined") {
-      alert("Desktop notifications aren't supported in this browser.");
+      notify("Desktop notifications aren't supported in this browser.");
       return;
     }
     let perm = Notification.permission;
     if (perm === "default") perm = await Notification.requestPermission();
     setNotifPermission(perm);
     if (perm !== "granted") {
-      alert("Please allow notifications in your browser to enable desktop reminders.");
+      notify("Please allow notifications in your browser to enable desktop reminders.");
       return;
     }
     browserStorage.setItem(REMINDERS_ENABLED_KEY, "true");
@@ -619,13 +620,13 @@ export default function Settings() {
     if (res.ok) return; // toast shown
     setNotifPermission(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
     if (res.reason === "unsupported") {
-      alert("Desktop notifications aren't supported in this browser.");
+      notify("Desktop notifications aren't supported in this browser.");
     } else if (res.reason === "denied") {
-      alert("Notifications are blocked for this site. Allow them in your browser's site settings (the icon in the address bar), then try again.");
+      notify("Notifications are blocked for this site. Allow them in your browser's site settings (the icon in the address bar), then try again.");
     } else if (res.reason === "default") {
-      alert("Notification permission wasn't granted. Click Enable and choose Allow when prompted.");
+      notify("Notification permission wasn't granted. Click Enable and choose Allow when prompted.");
     } else {
-      alert("Could not show a notification: " + (res.error || "unknown error"));
+      notify("Could not show a notification: " + (res.error || "unknown error"));
     }
   };
 
@@ -693,7 +694,7 @@ export default function Settings() {
           setCategories(categories.filter(c => c.id !== id));
         } catch (err) {
           console.error(err);
-          alert("Failed to delete category. Please try again.");
+          notify("Failed to delete category. Please try again.");
         }
       },
     });
@@ -756,7 +757,7 @@ export default function Settings() {
           ));
         } catch (err) {
           console.error(err);
-          alert(err.response?.data || "Failed to delete sub-category. Please try again.");
+          notify(err.response?.data || "Failed to delete sub-category. Please try again.");
         }
       },
     });
@@ -830,7 +831,7 @@ export default function Settings() {
           setTags(prev => prev.filter(t => t.id !== id));
         } catch (err) {
           console.error("Failed to delete tag", err);
-          alert("Failed to delete tag. Please try again.");
+          notify("Failed to delete tag. Please try again.");
         }
       },
     });
@@ -845,7 +846,7 @@ export default function Settings() {
       onAccountCreated?.();
     } catch (err) {
       console.error("Failed to update account", err);
-      alert("Failed to update account. Please try again.");
+      notify("Failed to update account. Please try again.");
     }
   };
 
@@ -863,7 +864,7 @@ export default function Settings() {
           onAccountCreated?.();
         } catch (err) {
           console.error("Failed to delete account", err);
-          alert("Failed to delete account. Please try again.");
+          notify("Failed to delete account. Please try again.");
         }
       },
     });
@@ -1341,16 +1342,7 @@ export default function Settings() {
                     <FiRefreshCw size={14} /> Refresh
                   </button>
                 )}
-                {activeTab === 'updates' && isAdmin && (
-                  <button
-                    className="btn small"
-                    onClick={handleCheckUpdate}
-                    disabled={checkingUpdate}
-                    title="Check for software updates"
-                  >
-                    <FiRefreshCw size={14} className={checkingUpdate ? 'spin' : ''} /> Check now
-                  </button>
-                )}
+
               </header>
 
               <div className="settings-panel-body">

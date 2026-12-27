@@ -47,7 +47,7 @@ export default function SplitGroupChat({ group, fmtDate, formatChatDate, getAvat
               <h2 className="gpay-header-title">{group.name}</h2>
               <div className="gpay-header-subtitle">
                 {members.length} {members.length === 1 ? 'member' : 'members'}
-                {group.description ? ` • ${group.description}` : ''}
+                {group.description ? ` • ${group.description.replace(/\(1 expenses\)/gi, '(1 expense)')}` : ''}
               </div>
             </div>
           </div>

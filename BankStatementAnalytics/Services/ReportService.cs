@@ -64,6 +64,15 @@ namespace BankStatementAnalytics.Services
                 })
                 .ToListAsync();
 
+            var repaymentOffsets = await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, accountIds);
+            var parentOffsets = await SplitGroupHelper.GetParentBillOffsetsAsync(session, accountIds);
+            var adjustedTxns = txns.Select(t => new
+            {
+                t.Date,
+                Income = t.Credit > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Credit, repaymentOffsets) : 0m,
+                Spend = t.Debit > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets) : 0m,
+            }).ToList();
+
             var report = new ReportView
             {
                 Type = yearly ? "year" : "month",
@@ -72,8 +81,8 @@ namespace BankStatementAnalytics.Services
                 EndDate = end.AddDays(-1),
                 Summary = new ReportSummary
                 {
-                    TotalIncome = txns.Sum(t => t.Credit),
-                    TotalSpends = txns.Sum(t => t.Debit),
+                    TotalIncome = adjustedTxns.Sum(t => t.Income),
+                    TotalSpends = adjustedTxns.Sum(t => t.Spend),
                     TransactionCount = txns.Count,
                 },
             };
@@ -89,8 +98,8 @@ namespace BankStatementAnalytics.Services
                 {
                     Month = m,
                     Label = new DateTime(year, m, 1).ToString("MMM"),
-                    Income = txns.Where(t => t.Date.Month == m).Sum(t => t.Credit),
-                    Spend = txns.Where(t => t.Date.Month == m).Sum(t => t.Debit),
+                    Income = adjustedTxns.Where(t => t.Date.Month == m).Sum(t => t.Income),
+                    Spend = adjustedTxns.Where(t => t.Date.Month == m).Sum(t => t.Spend),
                 }).ToList();
             }
 

@@ -381,16 +381,16 @@
 .gpay-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gpay-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
   padding: var(--space-4) 0;
 }
 .gpay-summary > div {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 11px 13px;
+  border-radius: 10px;
   background: var(--surface-2);
   min-width: 0;
 }
@@ -560,7 +560,7 @@
 
 .settings-field.sm   { width: 132px; }
 .settings-field.md   { width: 180px; }
-.settings-field.lg   { width: 200px; }
+.settings-field.lg   { width: 256px; max-width: 100%; }
 .settings-field.grow { flex: 1 1 260px; }
 
 /* Input with a trailing affix button (password reveal eye) */
@@ -1390,14 +1390,16 @@
 .settings-rail {
   position: sticky;
   top: 0;
-  max-height: calc(100vh - 104px);
+  max-height: calc(100vh - 92px);
   overflow-y: auto;
-  padding: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gray-300) transparent;
+  padding: 12px;
   border-radius: 16px;
   border: 1px solid var(--border-color);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  gap: 14px;
+  gap: 10px;
 }
 
 .settings-search-input {

@@ -20,6 +20,9 @@ namespace BankStatementAnalytics.Controllers.Api
         [HttpGet]
         public async Task<IActionResult> GetBudgets([FromQuery] int monthsAgo = 0)
         {
+            if (monthsAgo < 0 || monthsAgo > 240)
+                return BadRequest("monthsAgo must be between 0 and 240.");
+
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
 
             var ownedIds = AccountAccess.OwnedIds(session, CurrentUserId);

@@ -56,7 +56,20 @@ export default function GPayActivityTable({ records, kind, onBank, onSelect, sel
             {showBank && <td>{record.bankMatch?.bank ? <button type="button" className="btn btn--outline" title={record.bankMatch.reason} onClick={event => { event.stopPropagation(); onBank?.(record); }}>View transaction</button> : record.bankMatch?.status === 'Ambiguous' ? <button type="button" className="gpay-activity-match-options" title={record.bankMatch.reason} aria-label={`View possible bank matches for ${maskName(name)}, ${currencyFormatter.format(data.Amount ?? 0)}`} aria-expanded={selectedId === record.id}>{record.bankMatch.candidates?.length ? `${record.bankMatch.candidates.length} possible match${record.bankMatch.candidates.length === 1 ? '' : 'es'}` : 'Possible matches'}<small>Not linked · View details</small></button> : <span className={`gpay-activity-bank-state${record.bankMatch?.status === 'Ready' ? ' is-awaiting' : ''}`} title={record.bankMatch?.reason}>{record.bankMatch?.status === 'Ready' ? 'Awaiting match' : record.bankMatch?.status || 'Not linked'}</span>}</td>}
             <td className={`gpay-activity-amount ${direction ? `is-${direction}` : ''}`}>{vouchers ? maskName(data.Code) : <>{direction === 'credit' ? '+' : direction === 'debit' ? '−' : ''}{currencyFormatter.format(data.Amount ?? 0)}</>}</td>
           </tr>;
-        })}{rows.length === 0 && <tr><td colSpan={showBank ? 5 : 4} className="gpay-activity-empty">{loading ? 'Loading records…' : 'No matching records. Try changing the search or filters.'}</td></tr>}</tbody>
+        })}{rows.length === 0 && (loading
+      ? [0, 1, 2, 3, 4].map(i => (
+          <tr key={`skel-${i}`} aria-hidden="true">
+            <td colSpan={showBank ? 5 : 4} style={{ padding: '12px 14px' }}>
+              <div style={{
+                height: 22, borderRadius: 6,
+                background: 'linear-gradient(90deg, var(--surface-2) 25%, var(--border-subtle) 50%, var(--surface-2) 75%)',
+                backgroundSize: '200% 100%',
+                animation: 'shimmer 1.4s infinite',
+              }} />
+            </td>
+          </tr>
+        ))
+      : <tr><td colSpan={showBank ? 5 : 4} className="gpay-activity-empty">No matching records. Try changing the search or filters.</td></tr>)}</tbody>
       </table>
     </div>
     </TablePageTransition>

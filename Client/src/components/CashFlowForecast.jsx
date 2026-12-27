@@ -22,7 +22,7 @@ export default function CashFlowForecast({ accountId, accountIds }) {
     if (!data?.projections) return [];
     return data.projections.map(p => ({
       ...p,
-      displayDate: new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      displayDate: new Date(`${p.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
     }));
   }, [data]);
 
@@ -110,7 +110,7 @@ export default function CashFlowForecast({ accountId, accountIds }) {
           </div>
           {data?.lowestBalanceDate && (
             <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-              on {new Date(data.lowestBalanceDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              on {new Date(`${data.lowestBalanceDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
             </div>
           )}
         </div>
@@ -154,7 +154,12 @@ export default function CashFlowForecast({ accountId, accountIds }) {
                 tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={v => isAmountMasked() ? '••' : (v >= 100000 ? `${(v / 100000).toFixed(1)}L` : v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
+                tickFormatter={v => {
+                  if (isAmountMasked()) return '••';
+                  const sign = v < 0 ? '-' : '';
+                  const abs = Math.abs(v);
+                  return abs >= 100000 ? `${sign}${(abs / 100000).toFixed(1)}L` : abs >= 1000 ? `${sign}${(abs / 1000).toFixed(0)}k` : `${v}`;
+                }}
               />
               <Tooltip
                 content={({ active, payload }) => {
@@ -171,7 +176,7 @@ export default function CashFlowForecast({ accountId, accountIds }) {
                       fontSize: '12px',
                     }}>
                       <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
-                        {new Date(item.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                        {new Date(`${item.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                       </div>
                       <div className="tnum" style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
                         Balance: {isAmountMasked() ? MASKED_AMOUNT : fmt.format(item.balance)}

@@ -17,7 +17,7 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         [HttpGet]
         public async Task<IActionResult> GetDashboardData(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null)
         {
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
@@ -42,18 +42,19 @@ namespace BankStatementAnalytics.Controllers.Api
             var totalIncome = await analyticsQuery.SumAsync(t => (decimal?)t.Credit) ?? 0m;
             var totalSpends = await analyticsQuery.SumAsync(t => (decimal?)t.Debit) ?? 0m;
 
-            // Adjust for bill splits: repayments collected from friends are not new income,
-            // and recovered amounts reduce your gross spending to your true personal share.
-            var settledRepaymentSum = await session.Query<SplitGroupMember>()
-                .Where(m => m.LinkedAccountId != null && ids.Contains(m.LinkedAccountId.Value) && m.IsSettled)
-                .SumAsync(m => (decimal?)m.PaidAmount) ?? 0m;
+            // Adjust for bill splits using the shared SplitGroupHelper so Overview, drill-down,
+            // Trends, and Reports stay mathematically identical (capped per matched transaction).
+            var repaymentOffsets = await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, ids);
+            var parentOffsets = await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
 
-            var settledBillOffsetSum = await session.Query<SplitGroup>()
-                .Where(g => g.ParentAccountId != null && ids.Contains(g.ParentAccountId.Value) && g.SettledAmount > 0)
-                .SumAsync(g => (decimal?)g.SettledAmount) ?? 0m;
-
-            totalIncome = Math.Max(0m, totalIncome - settledRepaymentSum);
-            totalSpends = Math.Max(0m, totalSpends - settledBillOffsetSum);
+            if (repaymentOffsets.Count > 0 || parentOffsets.Count > 0)
+            {
+                var splitTxRows = await analyticsQuery
+                    .Select(t => new { t.AccountId, t.BankReference, t.BankType, t.Credit, t.Debit })
+                    .ToListAsync();
+                totalIncome = splitTxRows.Sum(t => t.Credit > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Credit, repaymentOffsets) : 0m);
+                totalSpends = splitTxRows.Sum(t => t.Debit > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets) : 0m);
+            }
 
             var totalTransactions = await baseQuery.CountAsync();
 
@@ -81,7 +82,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // first batch the dashboard payload already carries.
         [HttpGet("recent")]
         public async Task<IActionResult> GetRecentActivity(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] int skip = 0,
             [FromQuery] int take = RecentPageSize)
@@ -115,7 +116,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // Paged, because the Overview scope is the account's whole history.
         [HttpGet("transactions")]
         public async Task<IActionResult> GetTileTransactions(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] string? kind = null,
             [FromQuery] int skip = 0,
@@ -149,6 +150,22 @@ namespace BankStatementAnalytics.Controllers.Api
             var total = await query.CountAsync();
             var credits = await query.SumAsync(t => (decimal?)t.Credit) ?? 0m;
             var debits = await query.SumAsync(t => (decimal?)t.Debit) ?? 0m;
+
+            if (kind != "all")
+            {
+                var repaymentOffsets = kind == "spend" ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>() : await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, ids);
+                var parentOffsets = kind == "income" ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>() : await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
+                if (repaymentOffsets.Count > 0 || parentOffsets.Count > 0)
+                {
+                    var txKeys = await query
+                        .Select(t => new { t.AccountId, t.BankReference, t.BankType, t.Credit, t.Debit })
+                        .ToListAsync();
+                    if (kind != "spend")
+                        credits = txKeys.Sum(t => t.Credit > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Credit, repaymentOffsets) : 0m);
+                    if (kind != "income")
+                        debits = txKeys.Sum(t => t.Debit > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets) : 0m);
+                }
+            }
 
             var rows = await query
                 .OrderByDescending(t => t.EffectiveDate ?? t.TransactionDate)
@@ -222,7 +239,7 @@ namespace BankStatementAnalytics.Controllers.Api
             name = r.Name ?? "N/A",
             date = r.Date,
             mode = r.Mode,
-            amount = r.Income > 0 ? r.Income : -r.Spend // Frontend expects negative for spends
+            amount = r.Income - r.Spend // Frontend expects negative for spends
         };
 
         [HttpGet("insights")]

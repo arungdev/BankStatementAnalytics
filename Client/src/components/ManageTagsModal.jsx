@@ -134,7 +134,7 @@ export default function ManageTagsModal({
       setConfirmDeleteTag(null);
     } catch (err) {
       console.error("Failed to delete tag", err);
-      alert(err.response?.data || "Failed to delete tag. Please try again.");
+      setEditError(typeof err.response?.data === 'string' ? err.response.data : "Failed to delete tag. Please try again.");
     } finally {
       setDeletingId(null);
     }

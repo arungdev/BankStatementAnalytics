@@ -6,6 +6,7 @@ import { Badge, Drawer, EmptyState, Modal, Tabs, useAuth } from '@common/client'
 import { FiUploadCloud, FiFileText, FiRotateCcw, FiAlertCircle, FiRefreshCw } from 'react-icons/fi';
 import UploadStatement from '../../pages/UploadStatement';
 import RequestError from '../RequestError';
+import ConfirmDialog from '../ConfirmDialog';
 import useAsyncResource from '../../hooks/useAsyncResource';
 import api from '../../api/client';
 import { revertStatement, retryAutoImport } from '../../api/statements';
@@ -18,6 +19,7 @@ export default function AccountStatementActions({ account }) {
  const [retryPw, setRetryPw] = useState({}); const [retrying, setRetrying] = useState({});
  const [actionError, setActionError] = useState('');
  const [reverting, setReverting] = useState({});
+ const [confirmRevert, setConfirmRevert] = useState(null);
  const closeUploadHistory = () => setUploadHistoryOpen(false);
  const loadHistory = useCallback(async signal => {
   if (!uploadHistoryOpen) return { uploads: [], importFails: [] };
@@ -27,12 +29,17 @@ export default function AccountStatementActions({ account }) {
  const { data, loading: loadingUploads, error, retry } = useAsyncResource(loadHistory, { uploads: [], importFails: [] });
  const { uploads, importFails } = data;
  const showNewTransactions = upload => navigate('/transactions?accountId=' + encodeURIComponent(account.id) + '&uploadId=' + encodeURIComponent(upload.id));
- const handleRevert = async upload => {
+ const handleRevert = upload => {
   if (reverting[upload.id]) return;
-  if (!window.confirm('Revert "' + upload.fileName + '"? Its imported transactions will be removed.')) return;
+  setConfirmRevert(upload);
+ };
+ const executeRevert = async () => {
+  const upload = confirmRevert;
+  if (!upload || reverting[upload.id]) return;
   setActionError('');
   setReverting(prev => ({ ...prev, [upload.id]: true }));
-  try { await revertStatement(upload.id); retry(); } catch { setActionError('Could not revert this upload. Please try again.'); }
+  try { await revertStatement(upload.id); setConfirmRevert(null); retry(); }
+  catch { setActionError('Could not revert this upload. Please try again.'); setConfirmRevert(null); }
   finally { setReverting(prev => ({ ...prev, [upload.id]: false })); }
  };
  const handleRetryImport = async fail => {
@@ -181,5 +188,15 @@ export default function AccountStatementActions({ account }) {
         )}
       </Drawer>
 
-<Modal open={showUpload} onClose={() => setShowUpload(false)} width={760}><UploadStatement accountId={account.id} showHistory={false} /></Modal></>;
+<Modal open={showUpload} onClose={() => setShowUpload(false)} width={760}><UploadStatement accountId={account.id} showHistory={false} /></Modal>
+<ConfirmDialog
+ open={!!confirmRevert}
+ title="Revert upload?"
+ message={confirmRevert ? 'Revert "' + confirmRevert.fileName + '"? Its imported transactions will be removed.' : ''}
+ confirmLabel="Revert"
+ danger
+ busy={!!(confirmRevert && reverting[confirmRevert.id])}
+ onConfirm={executeRevert}
+ onCancel={() => !(confirmRevert && reverting[confirmRevert.id]) && setConfirmRevert(null)}
+/></>;
 }

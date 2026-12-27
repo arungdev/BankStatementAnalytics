@@ -21,9 +21,9 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         // Calendar metadata; imported dates override monthly estimates.
         [HttpGet("{accountId}/statement-dates")]
-        public IActionResult GetStatementDates(int accountId)
+        public IActionResult GetStatementDates(long accountId)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)accountId);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(accountId);
             if (account is null || !Owns(account) || account.BankName != Bank.HDFCCreditCard)
                 return NotFound();
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
@@ -38,9 +38,9 @@ namespace BankStatementAnalytics.Controllers.Api
 
         // GET: api/cards/{accountId}/summary
         [HttpGet("{accountId}/summary")]
-        public IActionResult GetSummary(int accountId)
+        public IActionResult GetSummary(long accountId)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)accountId);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(accountId);
             if (account is null || !Owns(account) || account.BankName != Bank.HDFCCreditCard)
                 return NotFound();
 
@@ -71,9 +71,9 @@ namespace BankStatementAnalytics.Controllers.Api
                     }
                     else
                     {
-                        var mSummary = LatestSummary(session, (int)member.Id);
+                        var mSummary = LatestSummary(session, member.Id);
                         memberOutstanding = OutstandingFor(
-                            LoadCardTransactions(session, (int)member.Id, member.BankName), mSummary);
+                            LoadCardTransactions(session, member.Id, member.BankName), mSummary);
                         creditLimit ??= mSummary?.CreditLimit ?? member.CreditLimit;
                     }
                     groupOutstanding += memberOutstanding;
@@ -149,9 +149,9 @@ namespace BankStatementAnalytics.Controllers.Api
         // GET: api/cards/{accountId}/cycles?count=6 — spend per billing cycle,
         // oldest first, ending with the (partial) current cycle.
         [HttpGet("{accountId}/cycles")]
-        public IActionResult GetCycles(int accountId, [FromQuery] int count = 6)
+        public IActionResult GetCycles(long accountId, [FromQuery] int count = 6)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)accountId);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(accountId);
             if (account is null || !Owns(account) || account.BankName != Bank.HDFCCreditCard)
                 return NotFound();
 
@@ -209,9 +209,9 @@ namespace BankStatementAnalytics.Controllers.Api
         }
 
         [HttpPut("{accountId}/settings")]
-        public async System.Threading.Tasks.Task<IActionResult> UpdateSettings(int accountId, [FromBody] CardSettingsRequest request)
+        public async System.Threading.Tasks.Task<IActionResult> UpdateSettings(long accountId, [FromBody] CardSettingsRequest request)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)accountId);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(accountId);
             if (account is null || !Owns(account) || account.BankName != Bank.HDFCCreditCard)
                 return NotFound();
 
@@ -272,7 +272,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
             foreach (var account in cardAccounts)
             {
-                var summary = LatestSummary(session, (int)account.Id);
+                var summary = LatestSummary(session, account.Id);
                 if (summary?.PaymentDueDate == null || summary.TotalDue == null || summary.TotalDue == 0)
                     continue;
 
@@ -282,7 +282,7 @@ namespace BankStatementAnalytics.Controllers.Api
 
                 if (summary.StatementDate != null)
                 {
-                    var txns = LoadCardTransactions(session, (int)account.Id, account.BankName);
+                    var txns = LoadCardTransactions(session, account.Id, account.BankName);
                     bool paid = txns.Any(t => t.Mode == "TRANSFER" && t.Credit > 0
                                            && t.TransactionDate > summary.StatementDate.Value
                                            && t.Credit >= (summary.MinimumDue ?? 0m));
@@ -324,7 +324,7 @@ namespace BankStatementAnalytics.Controllers.Api
             public string? Mode { get; set; }
         }
 
-        private static List<CardTxn> LoadCardTransactions(NHibernate.ISession session, int accountId, Bank bank)
+        private static List<CardTxn> LoadCardTransactions(NHibernate.ISession session, long accountId, Bank bank)
         {
             var bankType = BankTypeCode.For(bank);
             return session.Query<BankTransaction>()
@@ -374,7 +374,7 @@ namespace BankStatementAnalytics.Controllers.Api
         /// Ordered and limited in SQL (a null StatementDate sorts oldest) so only the one row
         /// needed leaves the DB, instead of every statement the card has ever had.
         /// </summary>
-        private static CardStatementSummary? LatestSummary(NHibernate.ISession session, int accountId) =>
+        private static CardStatementSummary? LatestSummary(NHibernate.ISession session, long accountId) =>
             session.Query<CardStatementSummary>()
                 .Where(s => s.AccountId == accountId)
                 .OrderByDescending(s => s.StatementDate ?? DateTime.MinValue)

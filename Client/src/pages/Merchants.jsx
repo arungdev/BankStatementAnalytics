@@ -10,6 +10,8 @@ import {
 } from "recharts";
 import { FiFilter } from "react-icons/fi";
 import api from "../api/client";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { notify } from "../utils/notify";
 import { Avatar, avatarColors, Button, Drawer, EmptyState, Modal, Tabs, useAuth, usePersistedState, useTheme } from "@common/client";
 import { getToken } from "../theme/chartTheme";
 import { currencyFormatter, isAmountMasked, MASKED_AMOUNT, maskName } from "../utils/format";
@@ -95,6 +97,7 @@ export default function Merchants() {
   const [selectedCategory, setSelectedCategory] = usePagePreference('merchants', 'category', '');
   // Column header dropdown: which header menu is open ('category' | 'spent' | null).
   const [headerMenu, setHeaderMenu] = useState(null);
+  const [confirmMrcAction, setConfirmMrcAction] = useState(null);
   const headerMenuRef = useRef(null);
 
   // Sidebar state
@@ -234,7 +237,7 @@ export default function Merchants() {
   };
 
   const handleMergeSubmit = () => {
-    if (!primaryMergeId) return alert("Select a primary merchant");
+    if (!primaryMergeId) { notify("Select a primary merchant", "info"); return; }
     const secondaryIds = selectedIds.filter(id => id !== parseInt(primaryMergeId));
 
     api.post('/merchants/merge', {
@@ -247,13 +250,12 @@ export default function Merchants() {
       });
     }).catch(err => {
       console.error(err);
-      alert("Failed to merge merchants.");
+      notify("Failed to merge merchants.");
     });
   };
 
-  const handleUnmerge = (alias) => {
-    if (!window.confirm(`Are you sure you want to unmerge "${alias}"? This will create a new merchant and attempt to restore its transactions.`)) return;
-
+  const executeUnmerge = (alias) => {
+    setConfirmMrcAction(null);
     api.post('/merchants/unmerge', {
       primaryId: merchantDetails.id,
       aliasName: alias
@@ -265,7 +267,17 @@ export default function Merchants() {
       setTxFilterName('ALL');
     }).catch(err => {
       console.error(err);
-      alert("Failed to unmerge merchant.");
+      notify("Failed to unmerge merchant.");
+    });
+  };
+
+  const handleUnmerge = (alias) => {
+    setConfirmMrcAction({
+      title: "Unmerge merchant",
+      message: `Are you sure you want to unmerge "${alias}"? This will create a new merchant and attempt to restore its transactions.`,
+      confirmLabel: "Unmerge",
+      danger: true,
+      onConfirm: () => executeUnmerge(alias),
     });
   };
 
@@ -288,7 +300,7 @@ export default function Merchants() {
     const input = window.prompt('New category name');
     if (input === null) return;
     const { name, error } = validateCategoryName(input);
-    if (error) { alert(error); return; }
+    if (error) { notify(error); return; }
     const existing = findExistingName(categoriesList.map(c => c.name), name);
     if (existing) {
       setEditForm(prev => ({ ...prev, category: existing, subCategory: '' }));
@@ -301,7 +313,7 @@ export default function Merchants() {
       })
       .catch(err => {
         console.error('Failed to create category', err);
-        alert(err.response?.data || 'Failed to create category.');
+        notify(err.response?.data || 'Failed to create category.');
       });
   };
 
@@ -311,7 +323,7 @@ export default function Merchants() {
     const input = window.prompt(`New sub-category under "${category.name}"`);
     if (input === null) return;
     const { name, error } = validateCategoryName(input, 'Sub-category');
-    if (error) { alert(error); return; }
+    if (error) { notify(error); return; }
     const existing = findExistingName(category.subCategories, name);
     if (existing) {
       setEditForm(prev => ({ ...prev, subCategory: existing }));
@@ -326,7 +338,7 @@ export default function Merchants() {
       })
       .catch(err => {
         console.error('Failed to create sub-category', err);
-        alert(err.response?.data || 'Failed to create sub-category.');
+        notify(err.response?.data || 'Failed to create sub-category.');
       });
   };
 
@@ -355,7 +367,7 @@ export default function Merchants() {
       shiftToNextMonth: merchant.shiftToNextMonth || false,
     }).catch(err => {
       console.error("Failed to update category", err);
-      alert("Failed to update category. Please try again.");
+      notify("Failed to update category. Please try again.");
       const revert = (m) => ({ ...m, ...previous });
       setData(prev => prev.map(m => m.id === merchant.id ? revert(m) : m));
       if (merchantDetails?.id === merchant.id) setMerchantDetails(revert);
@@ -382,7 +394,7 @@ export default function Merchants() {
       notes,
     }).catch(err => {
       console.error("Failed to update note", err);
-      alert("Failed to update note. Please try again.");
+      notify("Failed to update note. Please try again.");
       const revert = (m) => ({ ...m, notes: previousNotes });
       setData(prev => prev.map(m => m.id === merchant.id ? revert(m) : m));
       if (merchantDetails?.id === merchant.id) setMerchantDetails(revert);
@@ -393,7 +405,7 @@ export default function Merchants() {
   // one exists, otherwise persist the new top-level category, then assign it.
   const handleCreateRowCategory = (merchant, raw) => {
     const { name, error } = validateCategoryName(raw);
-    if (error) { alert(error); return; }
+    if (error) { notify(error); return; }
     const existing = findExistingName(categoriesList.map(c => c.name), name);
     if (existing) {
       applyMerchantCategory(merchant, existing);
@@ -406,7 +418,7 @@ export default function Merchants() {
       })
       .catch(err => {
         console.error('Failed to create category', err);
-        alert(err.response?.data || 'Failed to create category.');
+        notify(err.response?.data || 'Failed to create category.');
       });
   };
 
@@ -431,7 +443,7 @@ export default function Merchants() {
       .then(() => setSelectedIds([]))
       .catch(err => {
         console.error('Failed to update categories', err);
-        alert('Failed to update categories. Please try again.');
+        notify('Failed to update categories. Please try again.');
         const revert = (m) => previous.has(m.id) ? { ...m, ...previous.get(m.id) } : m;
         setData(prev => prev.map(revert));
         if (merchantDetails && previous.has(merchantDetails.id)) setMerchantDetails(revert);
@@ -442,7 +454,7 @@ export default function Merchants() {
   // Inline "Create category" from the bulk picker — mirrors handleCreateRowCategory.
   const handleCreateBulkCategory = (raw) => {
     const { name, error } = validateCategoryName(raw);
-    if (error) { alert(error); return; }
+    if (error) { notify(error); return; }
     const existing = findExistingName(categoriesList.map(c => c.name), name);
     if (existing) {
       applyBulkCategory(existing);
@@ -455,7 +467,7 @@ export default function Merchants() {
       })
       .catch(err => {
         console.error('Failed to create category', err);
-        alert(err.response?.data || 'Failed to create category.');
+        notify(err.response?.data || 'Failed to create category.');
       });
   };
 
@@ -478,7 +490,7 @@ export default function Merchants() {
       })
       .catch(err => {
         console.error("Failed to update merchant", err);
-        alert("Failed to save changes. Please try again.");
+        notify("Failed to save changes. Please try again.");
       });
   };
 
@@ -667,7 +679,7 @@ export default function Merchants() {
       .then(() => { unmarkSuggestion(group); return fetchMerchants(); })
       .catch(err => {
         console.error(err);
-        alert('Failed to merge merchants.');
+        notify('Failed to merge merchants.');
       })
       .finally(() => setMergingKey(null));
   };
@@ -691,7 +703,7 @@ export default function Merchants() {
       setShowSuggestModal(false);
     } catch (err) {
       console.error(err);
-      alert('Failed to merge some groups.');
+      notify('Failed to merge some groups.');
       await fetchMerchants();
     } finally {
       setMergingKey(null);
@@ -725,7 +737,7 @@ export default function Merchants() {
       .then(() => setShowCatModal(false))
       .catch(err => {
         console.error(err);
-        alert('Failed to apply category suggestions.');
+        notify('Failed to apply category suggestions.');
       })
       .finally(() => setApplyingCats(false));
   };
@@ -1932,6 +1944,15 @@ export default function Merchants() {
           <div style={{ textAlign: 'center', color: T.red }}>Failed to load details.</div>
         )}
       </Drawer>
+      <ConfirmDialog
+        open={!!confirmMrcAction}
+        title={confirmMrcAction?.title}
+        message={confirmMrcAction?.message}
+        confirmLabel={confirmMrcAction?.confirmLabel}
+        danger={confirmMrcAction?.danger}
+        onConfirm={() => confirmMrcAction?.onConfirm?.()}
+        onCancel={() => setConfirmMrcAction(null)}
+      />
     </div>
   );
 }

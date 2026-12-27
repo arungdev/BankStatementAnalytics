@@ -10,6 +10,7 @@ import { usePrivacy } from "./context/usePrivacy";
 import { FiHelpCircle, FiMessageSquare, FiSearch } from "react-icons/fi";
 import { canEditWorkspace } from "./utils/workspacePermissions";
 import AssistantDrawer from "./components/AssistantDrawer";
+import NoticeHost from "./components/NoticeHost";
 import CreateAccount from "./components/CreateAccount";
 const OnboardingGuide = lazy(() => import("./components/OnboardingGuide"));
 const SearchModal = lazy(() => import("./components/SearchModal"));
@@ -52,6 +53,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthenticationOptionsProvider><AuthGate /></AuthenticationOptionsProvider>
+      <NoticeHost />
     </BrowserRouter>
   );
 }

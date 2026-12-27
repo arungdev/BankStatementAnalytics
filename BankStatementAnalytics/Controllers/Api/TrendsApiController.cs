@@ -17,7 +17,7 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         [HttpGet]
         public async Task<IActionResult> GetTrends(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] string period = "week",
             [FromQuery] DateTime? startDate = null,
@@ -68,14 +68,13 @@ namespace BankStatementAnalytics.Controllers.Api
             if (!all.Any())
                 return Ok(new List<object>());
 
-            var repaymentKeys = await SplitGroupHelper.GetSettledRepaymentKeysAsync(session, ids);
+            var repaymentOffsets = await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, ids);
             var parentOffsets = await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
 
             var adjusted = all.Select(t =>
             {
-                var isRepayment = t.Income > 0 && repaymentKeys.Contains(new SplitGroupHelper.TransactionKey(t.AccountId, t.BankReference, t.BankType ?? string.Empty));
                 var netSpend = t.Spend > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Spend, parentOffsets) : 0m;
-                var netIncome = isRepayment ? 0m : t.Income;
+                var netIncome = t.Income > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Income, repaymentOffsets) : 0m;
                 return new
                 {
                     Date = t.Date,
@@ -181,7 +180,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // shows a single bucket's raw ledger including transfers).
         [HttpGet("transactions")]
         public async Task<IActionResult> GetTrendTransactions(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] DateTime? startDate = null,
             [FromQuery] DateTime? endDate = null,
@@ -248,7 +247,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // GET: api/trends/daily-spend?year=2026 — daily spending aggregation for spending heatmap calendar
         [HttpGet("daily-spend")]
         public async Task<IActionResult> GetDailySpend(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] int? year = null)
         {

@@ -45,6 +45,7 @@ export default function Bills() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = usePagePreference('bills', 'tab', 'due', { scope: 'workspace', validate: oneOf('due', 'bills', 'suggestions', 'subscriptions') });
   const [editing, setEditing] = useState(null); // bill being edited
+  const [editError, setEditError] = useState(null);
   const [selectedBill, setSelectedBill] = useState(null); // bill/suggestion whose transactions are shown
   const [selectedKind, setSelectedKind] = useState("bill"); // "bill" | "suggestion"
   const [billTxns, setBillTxns] = useState([]);
@@ -142,15 +143,18 @@ export default function Bills() {
       .finally(() => setDeleting(false));
   };
 
-  const openAdd = () =>
+  const openAdd = () => {
+    setEditError(null);
     setEditing({ isNew: true, name: "", expectedAmount: "", dueDayOfMonth: "1", cadence: "Monthly" });
+  };
 
   const saveEdit = () => {
     const name = (editing.name || "").trim();
     if (!name) {
-      setNotice("Please enter a name for the bill.");
+      setEditError("Please enter a name for the bill.");
       return;
     }
+    setEditError(null);
     const payload = {
       name,
       expectedAmount: Number(editing.expectedAmount) || 0,
@@ -168,7 +172,7 @@ export default function Bills() {
       })
       .catch((err) => {
         console.error(err);
-        setNotice(editing.isNew ? "Failed to add bill." : "Failed to update bill.");
+        setEditError(editing.isNew ? "Failed to add bill." : "Failed to update bill.");
       });
   };
 
@@ -571,7 +575,7 @@ export default function Bills() {
       {/* ── Edit modal ── */}
       <Modal
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={() => { setEditError(null); setEditing(null); }}
         title={
           editing && (
             <span style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -583,20 +587,25 @@ export default function Bills() {
         width={380}
         footer={
           <>
-            <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
+            <button className="btn" onClick={() => { setEditError(null); setEditing(null); }}>Cancel</button>
             <button className="btn primary" onClick={saveEdit}>Save</button>
           </>
         }
       >
         {editing && (
           <>
+            {editError && (
+              <div className="ui-notice ui-notice--error" role="alert" style={{ marginBottom: "12px" }}>
+                <span>{editError}</span>
+              </div>
+            )}
             <label style={editLabel}>Name</label>
-            <input className="field-input" autoFocus placeholder="e.g. Netflix, Rent, Electricity" style={{ width: "100%", marginBottom: "12px" }} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+            <input className="field-input" autoFocus placeholder="e.g. Netflix, Rent, Electricity" style={{ width: "100%", marginBottom: "12px" }} value={editing.name} onChange={(e) => { setEditError(null); setEditing({ ...editing, name: e.target.value }); }} />
             <label style={editLabel}>Expected amount</label>
             <input className="field-input" type="number" placeholder="0" style={{ width: "100%", marginBottom: "12px" }} value={editing.expectedAmount} onChange={(e) => setEditing({ ...editing, expectedAmount: e.target.value })} />
             <label style={editLabel}>Repeats</label>
             <select
-              className="field-input"
+              className="field-select"
               style={{ width: "100%", marginBottom: "12px" }}
               value={editing.cadence || "Monthly"}
               onChange={(e) => setEditing({ ...editing, cadence: e.target.value })}

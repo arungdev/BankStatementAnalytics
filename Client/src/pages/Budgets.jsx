@@ -355,7 +355,12 @@ export default function Budgets() {
       {/* ── Summary ── */}
       <div style={s.statsRow}>
         <StatCard label="Monthly budget" value={fmt.format(totalBudget)} sub="Repeats every month" />
-        <StatCard label={monthsAgo === 0 ? `Spent so far · ${month}` : `Spent · ${month}`} value={fmt.format(totalSpent)} valueColor="#f87171" />
+        <StatCard
+          label={monthsAgo === 0 ? `Spent so far · ${month}` : `Spent · ${month}`}
+          value={fmt.format(totalSpent)}
+          valueColor="#f87171"
+          sub={`Across ${budgets.length} categor${budgets.length === 1 ? 'y' : 'ies'}`}
+        />
         <StatCard
           label={totalRemaining >= 0 ? 'Remaining' : 'Over budget'}
           value={fmt.format(Math.abs(totalRemaining))}

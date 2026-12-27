@@ -738,11 +738,13 @@ export default function Overview() {
           </div>
         </div>
 
-        {/* Cash Flow Forecast */}
-        <CashFlowForecast
-          accountId={isAllAccounts ? null : selectedAccountId}
-          accountIds={isAllAccounts ? accounts.map(a => a.id).join(',') : null}
-        />
+        {/* Cash Flow Forecast (bank accounts only — credit cards carry no cash balance) */}
+        {!isCreditCard && (
+          <CashFlowForecast
+            accountId={isAllAccounts ? null : selectedAccountId}
+            accountIds={isAllAccounts ? accounts.filter(a => a.bankName !== 'HDFCCreditCard').map(a => a.id).join(',') : null}
+          />
+        )}
         </>
       )}
 

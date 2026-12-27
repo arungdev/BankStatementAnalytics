@@ -53,7 +53,7 @@
     <!-- Transitive dependency of Common.Framework's logging layer. When Common.Framework was a
          source ProjectReference this flowed in automatically; against the vendored DLL below it
          must be declared explicitly or log4net.dll is missing at runtime. -->
-    <PackageReference Include="log4net" Version="3.3.1" />
+    <PackageReference Include="log4net" Version="3.6.0" />
   </ItemGroup>
 
 	<!-- Common.Framework is a PRIVATE dependency (see README). Instead of a source ProjectReference

@@ -89,6 +89,15 @@ namespace BankStatementAnalytics.Controllers.Api
             });
         }
 
+        private static readonly string[] AllowedStatuses = { "Active", "Completed", "Paused" };
+
+        private static string? NormalizeStatus(string? status)
+        {
+            if (string.IsNullOrWhiteSpace(status)) return "Active";
+            var match = AllowedStatuses.FirstOrDefault(s => string.Equals(s, status.Trim(), StringComparison.OrdinalIgnoreCase));
+            return match;
+        }
+
         // POST: api/goals
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] SavingsGoalDto req)
@@ -97,6 +106,11 @@ namespace BankStatementAnalytics.Controllers.Api
                 return BadRequest("Name is required.");
             if (req.TargetAmount <= 0)
                 return BadRequest("Target amount must be greater than zero.");
+            if (req.CurrentSaved < 0)
+                return BadRequest("Current saved amount cannot be negative.");
+            var status = NormalizeStatus(req.Status);
+            if (status == null)
+                return BadRequest("Status must be Active, Completed, or Paused.");
 
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
             using var tx = session.BeginTransaction();
@@ -106,11 +120,11 @@ namespace BankStatementAnalytics.Controllers.Api
                 OwnerUserId = CurrentUserId,
                 Name = req.Name.Trim(),
                 TargetAmount = req.TargetAmount,
-                CurrentSaved = Math.Max(0, req.CurrentSaved),
+                CurrentSaved = req.CurrentSaved,
                 TargetDate = req.TargetDate,
                 Category = req.Category?.Trim(),
                 Notes = req.Notes?.Trim(),
-                Status = string.IsNullOrWhiteSpace(req.Status) ? "Active" : req.Status.Trim(),
+                Status = status,
                 CreatedOn = DateTime.Now,
                 UpdatedOn = DateTime.Now
             };
@@ -129,6 +143,15 @@ namespace BankStatementAnalytics.Controllers.Api
                 return BadRequest("Name is required.");
             if (req.TargetAmount <= 0)
                 return BadRequest("Target amount must be greater than zero.");
+            if (req.CurrentSaved < 0)
+                return BadRequest("Current saved amount cannot be negative.");
+            string? nextStatus = null;
+            if (!string.IsNullOrWhiteSpace(req.Status))
+            {
+                nextStatus = NormalizeStatus(req.Status);
+                if (nextStatus == null)
+                    return BadRequest("Status must be Active, Completed, or Paused.");
+            }
 
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
             using var tx = session.BeginTransaction();
@@ -138,11 +161,11 @@ namespace BankStatementAnalytics.Controllers.Api
 
             goal.Name = req.Name.Trim();
             goal.TargetAmount = req.TargetAmount;
-            goal.CurrentSaved = Math.Max(0, req.CurrentSaved);
+            goal.CurrentSaved = req.CurrentSaved;
             goal.TargetDate = req.TargetDate;
             goal.Category = req.Category?.Trim();
             goal.Notes = req.Notes?.Trim();
-            if (!string.IsNullOrWhiteSpace(req.Status)) goal.Status = req.Status.Trim();
+            if (nextStatus != null) goal.Status = nextStatus;
             goal.UpdatedOn = DateTime.Now;
 
             await session.UpdateAsync(goal);

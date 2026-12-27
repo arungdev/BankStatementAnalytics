@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { FiEye, FiEyeOff, FiUserPlus, FiSlash, FiTrash2, FiRotateCcw } from 'react-icons/fi';
 import api from '../api/client';
+import ConfirmDialog from './ConfirmDialog';
 import { Badge, useAuth } from "@common/client";
 import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import useAuthenticationOptions from '../hooks/useAuthenticationOptions';
@@ -188,6 +189,7 @@ function PasswordField({ label, value, reveal, onChange }) {
 function UserManagementCard({ currentUsername, googleOnly = false }) {
   const [users, setUsers] = useState([]);
   const [adding, setAdding] = useState(false);
+  const [confirmUserAction, setConfirmUserAction] = useState(null);
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [error, setError] = useState(null);
@@ -229,19 +231,25 @@ function UserManagementCard({ currentUsername, googleOnly = false }) {
     }
   };
 
-  const disableUser = (id) => {
-    if (!window.confirm('Disable this user? They will no longer be able to log in.')) return;
-    run(() => api.post(`/auth/users/${id}/disable`));
-  };
+  const disableUser = (id) => setConfirmUserAction({
+    title: 'Disable user?',
+    message: 'Disable this user? They will no longer be able to log in.',
+    confirmLabel: 'Disable',
+    danger: true,
+    onConfirm: () => { setConfirmUserAction(null); run(() => api.post(`/auth/users/${id}/disable`)); },
+  });
 
   const enableUser = (id) => {
     run(() => api.post(`/auth/users/${id}/enable`));
   };
 
-  const deleteUser = (id, username) => {
-    if (!window.confirm(`Delete "${username}" and ALL their data (accounts, transactions, uploads, budgets)? This cannot be undone.`)) return;
-    run(() => api.delete(`/auth/users/${id}`));
-  };
+  const deleteUser = (id, username) => setConfirmUserAction({
+    title: 'Delete user?',
+    message: `Delete "${username}" and ALL their data (accounts, transactions, uploads, budgets)? This cannot be undone.`,
+    confirmLabel: 'Delete',
+    danger: true,
+    onConfirm: () => { setConfirmUserAction(null); run(() => api.delete(`/auth/users/${id}`)); },
+  });
 
   return (
     <>
@@ -338,6 +346,15 @@ function UserManagementCard({ currentUsername, googleOnly = false }) {
           <FiUserPlus size={15} /> Add a user
         </button>
       ))}
+      <ConfirmDialog
+        open={!!confirmUserAction}
+        title={confirmUserAction?.title}
+        message={confirmUserAction?.message}
+        confirmLabel={confirmUserAction?.confirmLabel}
+        danger={confirmUserAction?.danger}
+        onConfirm={() => confirmUserAction?.onConfirm?.()}
+        onCancel={() => setConfirmUserAction(null)}
+      />
     </>
   );
 }

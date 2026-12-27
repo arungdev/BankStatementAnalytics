@@ -12,6 +12,7 @@ import { ALL_ACCOUNTS } from "../components/AccountFilter";
 import { Badge, useAuth } from "@common/client";
 import { uploadStatement, revertStatement } from "../api/statements";
 import api from "../api/client";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { FiUploadCloud, FiFileText, FiTrash2, FiCheckCircle, FiAlertCircle, FiRotateCcw, FiHelpCircle } from "react-icons/fi";
 
 export default function UploadStatement({ onUploaded, showHistory = true, accountId } = {}) {
@@ -28,6 +29,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
   const [password, setPassword]           = useState("");
   const [progress, setProgress]           = useState(null);
   const [loading, setLoading]             = useState(false);
+  const [confirmRevertUpload, setConfirmRevertUpload] = useState(null);
   // { text, isError } — the flag is set explicitly at each call site so server
   // messages (e.g. PDF password errors) never get mis-styled by keyword sniffing.
   const [message, setMessage]             = useState(null);
@@ -384,7 +386,7 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
                           <button
                             className="btn danger small"
                             disabled={u.response?.importStatus === 'Pending'}
-                            onClick={() => { if (window.confirm('Are you sure you want to revert this upload?')) handleRevert(u); }}
+                            onClick={() => setConfirmRevertUpload(u)}
                           >
                             <FiRotateCcw size={12} /> Revert
                           </button>
@@ -398,6 +400,15 @@ export default function UploadStatement({ onUploaded, showHistory = true, accoun
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={!!confirmRevertUpload}
+        title="Revert upload?"
+        message={confirmRevertUpload ? `Revert "${confirmRevertUpload.fileName || 'this upload'}"? Its imported transactions will be removed.` : ''}
+        confirmLabel="Revert"
+        danger
+        onConfirm={() => { const target = confirmRevertUpload; setConfirmRevertUpload(null); if (target) handleRevert(target); }}
+        onCancel={() => setConfirmRevertUpload(null)}
+      />
     </div>
   );
 }

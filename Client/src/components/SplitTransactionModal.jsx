@@ -1,5 +1,6 @@
 import useAsyncResource from '../hooks/useAsyncResource';
 import RequestError from './RequestError';
+import ConfirmDialog from './ConfirmDialog';
 import { useState, useCallback, useMemo } from 'react';
 import { FiPlus, FiTrash2 } from "react-icons/fi";
 import api from '../api/client';
@@ -10,6 +11,8 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
   const [splits, setSplits] = useState([]);
 
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const parentAmount = useMemo(() => {
     if (!transaction) return 0;
@@ -57,9 +60,10 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
 
   const handleSave = async () => {
     if (!isBalanced) {
-      alert(`The split amounts must equal the transaction total of ${fmt.format(parentAmount)}. Remaining: ${fmt.format(remaining)}`);
+      setFormError(`The split amounts must equal the transaction total of ${fmt.format(parentAmount)}. Remaining: ${fmt.format(remaining)}`);
       return;
     }
+    setFormError('');
 
     setSaving(true);
     try {
@@ -78,14 +82,16 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
       onClose();
     } catch (err) {
       console.error('Failed to save splits', err);
-      alert('Failed to save splits.');
+      setFormError('Failed to save splits. Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleClear = async () => {
-    if (!window.confirm('Clear all splits for this transaction?')) return;
+  const handleClear = () => setConfirmClear(true);
+
+  const executeClear = async () => {
+    setConfirmClear(false);
     setSaving(true);
     try {
       await api.post('/transactions/split', {
@@ -254,6 +260,11 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
           </div>
         )}
 
+        {formError && (
+          <div className="ui-notice ui-notice--error" role="alert" style={{ marginBottom: '4px' }}>
+            <span>{formError}</span>
+          </div>
+        )}
         {/* Action Buttons */}
         <div className="split-modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
           <button
@@ -281,6 +292,16 @@ export default function SplitTransactionModal({ open, onClose, transaction, cate
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear all splits?"
+        message="Clear all splits for this transaction?"
+        confirmLabel="Clear splits"
+        danger
+        busy={saving}
+        onConfirm={executeClear}
+        onCancel={() => !saving && setConfirmClear(false)}
+      />
     </Modal>
   );
 }

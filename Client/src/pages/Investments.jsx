@@ -135,7 +135,19 @@ export default function Investments() {
       .finally(() => setLoadingTxns(false));
   };
 
-  const closeDrawer = () => { setSelected(null); setForm(null); setTxns([]); };
+  const closeDrawer = useCallback(() => { setSelected(null); setForm(null); setTxns([]); }, []);
+
+  useEffect(() => {
+    if (!selected || confirmReset) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDrawer();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selected, confirmReset, closeDrawer]);
 
   const saveMeta = () => {
     if (!selected) return;
@@ -185,7 +197,24 @@ export default function Investments() {
   const empty = rds.length === 0 && fds.length === 0;
 
   return (
-    <div style={{ ...s.page, marginRight: selected && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0, transition: 'margin-right 0.2s ease' }}>
+    <div className="inv-page-shell" style={{ ...s.page, marginRight: selected && (typeof window !== 'undefined' && window.innerWidth > 1024) ? drawerWidth : 0, transition: 'margin-right 0.2s ease' }}>
+      <style>{`
+        .inv-page-shell {
+          container-type: inline-size;
+          container-name: inv-page;
+        }
+        @container inv-page (max-width: 780px) {
+          .inv-page-shell .stats-grid-responsive {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+          }
+        }
+        @container inv-page (max-width: 440px) {
+          .inv-page-shell .stats-grid-responsive {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      `}</style>
       {notice && (
         <div className="ui-notice ui-notice--error" role="alert">
           <span>{notice}</span>

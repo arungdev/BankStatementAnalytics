@@ -30,13 +30,21 @@ namespace BankStatementAnalytics.Services
             // Keywords that strongly imply subscriptions
             var subKeywords = new[] { "NETFLIX", "SPOTIFY", "PRIME", "HOTSTAR", "YOUTUBE", "APPLE", "GOOGLE", "CLOUDFLARE", "OPENAI", "GITHUB", "SUBSCRIPTION", "MEMBERSHIP", "DISNEY", "ZEE5", "SONYLIV", "AMAZON PRIME", "SWIGGY ONE", "ZOMATO GOLD" };
 
+            var nonSubKeywords = new[] { "ELECTRICITY", "WATER BILL", "GAS BILL", "RENT", "EMI", "LOAN", "INSURANCE", "TAX", "BROADBAND" };
             var subBills = bills.Where(b =>
             {
                 var upperName = (b.Name ?? "").ToUpperInvariant();
                 var upperKey = (b.MatchKey ?? "").ToUpperInvariant();
-                var isMatch = subKeywords.Any(k => upperName.Contains(k) || upperKey.Contains(k));
-                var isMonthlySmall = (b.Cadence == "Monthly" || b.Cadence == null) && b.ExpectedAmount < 6000 && b.ExpectedAmount > 0;
-                return isMatch || isMonthlySmall;
+                if (subKeywords.Any(k => upperName.Contains(k) || upperKey.Contains(k))) return true;
+                if (nonSubKeywords.Any(k => upperName.Contains(k) || upperKey.Contains(k))) return false;
+                var normalized = b.Cadence switch
+                {
+                    "Yearly" => b.ExpectedAmount / 12m,
+                    "Quarterly" => b.ExpectedAmount / 3m,
+                    "Weekly" => b.ExpectedAmount * 52m / 12m,
+                    _ => b.ExpectedAmount
+                };
+                return normalized > 0 && normalized < 6000m;
             }).ToList();
 
             // Fetch recent debits for these counterparties / keys to check price changes

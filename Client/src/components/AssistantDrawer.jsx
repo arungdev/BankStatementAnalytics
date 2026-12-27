@@ -3,6 +3,7 @@ import { Button, Drawer } from '@common/client';
 import { Link } from 'react-router-dom';
 import { FiArrowUp, FiBarChart2, FiCheck, FiMessageSquare, FiPaperclip, FiTag, FiX } from 'react-icons/fi';
 import api from '../api/client';
+import ConfirmDialog from './ConfirmDialog';
 import { apiErrorMessage } from '../utils/apiError';
 import { currencyFormatter } from '../utils/format';
 import CategoryReview, { CategoryPayloadPreview } from './TransactionAiSuggestions';
@@ -209,6 +210,7 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
   const attachmentTrigger = useRef(null);
   const [rename, setRename] = useState(null);
   const [error, setError] = useState('');
+  const [confirmDeleteThread, setConfirmDeleteThread] = useState(false);
   const [review, setReview] = useState(null);
   const [pending, setPending] = useState('');
   const reviewSequence = useRef(0);
@@ -338,7 +340,12 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
   };
 
   const deleteThread = () => {
-    if (!thread || !window.confirm('Delete this chat and its saved messages?')) return;
+    if (!thread) return;
+    setConfirmDeleteThread(true);
+  };
+  const executeDeleteThread = () => {
+    if (!thread) return;
+    setConfirmDeleteThread(false);
     run(async () => {
       await api.delete('/assistant/threads/' + thread.id);
       setThreads(items => items.filter(item => item.id !== thread.id));
@@ -624,6 +631,15 @@ export default function AssistantDrawer({ request, onClose, dockWidth, width, on
           </div>
         </form>
       </div>
+      <ConfirmDialog
+        open={confirmDeleteThread}
+        title="Delete chat?"
+        message="Delete this chat and its saved messages?"
+        confirmLabel="Delete"
+        danger
+        onConfirm={executeDeleteThread}
+        onCancel={() => setConfirmDeleteThread(false)}
+      />
     </Drawer>
   );
 }

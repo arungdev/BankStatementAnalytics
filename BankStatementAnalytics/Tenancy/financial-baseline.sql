@@ -135,3 +135,7 @@ create index IX_BillGroupMembers_GroupId on Bill_Group_Members (BillGroupId)
 alter table Bill_Group_Members add constraint FK_CE45E03E foreign key (BillGroupId) references Bill_Groups deferrable initially deferred
 -- cf:statement --
 create index if not exists ix_banktransactions_account_effectivedate on bank_transactions(accountid,coalesce(effectivedate,transactiondate))
+-- cf:statement --
+create index if not exists ix_uploads_accountid on uploads (accountid)
+-- cf:statement --
+create unique index if not exists ux_uploads_account_hash on uploads (accountid, filehash)

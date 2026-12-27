@@ -29,7 +29,7 @@ public static class AccountSummaryQueries
                   SELECT t.accountid, t.transactiondate, t.description, m.name AS merchant,
                     t.debit, t.credit, t.balance,
                     ROW_NUMBER() OVER (PARTITION BY t.accountid ORDER BY
-                      t.transactiondate DESC, t.importedon DESC, t.bankreference DESC, t.transactiontype DESC) AS ordinal
+                      t.transactiondate DESC, t.importedon DESC, t.bankreference DESC, t.transactiontype DESC, t.banktype DESC) AS ordinal
                   FROM bank_transactions t LEFT JOIN merchant m ON m.id = t.counterpartyid
                   WHERE t.accountid IN (:ids)
                 ) ranked WHERE ordinal = 1")
@@ -68,7 +68,7 @@ public static class AccountSummaryQueries
             {
                 summaries.TryGetValue(id, out var summary);
                 var anchored = summary?.StatementDate != null && summary.TotalDue != null;
-                var rows = activity.Where(t => t.AccountId == id && (!anchored || t.TransactionDate > summary!.StatementDate!.Value));
+                var rows = activity.Where(t => t.AccountId == id && (!anchored || t.TransactionDate.Date > summary!.StatementDate!.Value.Date));
                 result[id] = !anchored && !activity.Any(t => t.AccountId == id) ? null :
                     Math.Max(0m, (anchored ? summary!.TotalDue!.Value : 0m) + rows.Sum(t => t.Net));
             }

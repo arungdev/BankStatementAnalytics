@@ -6,6 +6,8 @@ import useDeploymentFeature from '../hooks/useDeploymentFeature';
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useLocation, useOutletContext, useSearchParams, useNavigate } from "react-router-dom";
 import api from "../api/client";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { notify } from "../utils/notify";
 import useTransactions from "../hooks/useTransactions";
 import RequestError from "../components/RequestError";
 import { buildTransactionParams } from "../utils/transactionQuery";
@@ -89,6 +91,7 @@ export default function Transactions() {
 
 
   const [splitModalTx, setSplitModalTx] = useState(null);
+  const [confirmTxAction, setConfirmTxAction] = useState(null);
   // Full-page loader only before the first load — later refetches (search typing,
   // paging) keep the list mounted so the search input doesn't lose focus.
 
@@ -245,7 +248,7 @@ export default function Transactions() {
           .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))))
         .catch(() => {});
     } catch (err) {
-      alert(err.response?.data?.message || "Retry failed. Please check the password and try again.");
+      notify(err.response?.data?.message || "Retry failed. Please check the password and try again.");
     } finally {
       setRetrying(prev => { const next = { ...prev }; delete next[fail.id]; return next; });
     }
@@ -285,17 +288,27 @@ export default function Transactions() {
     if (deepLinkedToUploads && importFails.length > 0) setUploadTab('failed');
   }
 
-  const handleRevert = async (upload) => {
-    if (!upload?.id) return;
-    if (!window.confirm(`Revert "${upload.fileName}"? Its imported transactions will be removed.`)) return;
+  const executeRevert = async (upload) => {
+    setConfirmTxAction(null);
     try {
       await revertStatement(upload.id);
       setUploads(prev => prev.filter(u => u.id !== upload.id));
       setUploadFilter(f => (f && f.id === upload.id ? null : f));
       setRefreshKey(k => k + 1);
     } catch {
-      alert("Could not revert this upload. Please try again.");
+      notify("Could not revert this upload. Please try again.");
     }
+  };
+
+  const handleRevert = (upload) => {
+    if (!upload?.id) return;
+    setConfirmTxAction({
+      title: "Revert statement upload",
+      message: `Revert "${upload.fileName}"? Its imported transactions will be removed.`,
+      confirmLabel: "Revert",
+      danger: true,
+      onConfirm: () => executeRevert(upload),
+    });
   };
 
   // Refetch on tab focus (throttled) so transactions the watcher imported while
@@ -444,7 +457,7 @@ export default function Transactions() {
       if (uncategorizedOnly || selectedCategory) setRefreshKey(k => k + 1);
     }).catch(err => {
       console.error("Failed to update category", err);
-      alert("Failed to update category. Please try again.");
+      notify("Failed to update category. Please try again.");
       setTx(prev => prev.map(item =>
         txKey(item) === txKey(t)
           ? { ...item, category: previousCategory, subCategory: previousSubCategory }
@@ -463,7 +476,7 @@ export default function Transactions() {
   // list, then assign it to the transaction.
   const handleCreateCategory = (t, raw) => {
     const { name, error } = validateCategoryName(raw);
-    if (error) { alert(error); return; }
+    if (error) { notify(error); return; }
     const existing = findExistingName(categories.map(c => c.name), name);
     if (existing) {
       handleCategoryChange(t, existing);
@@ -480,7 +493,7 @@ export default function Transactions() {
       })
       .catch(err => {
         console.error("Failed to create category", err);
-        alert(err.response?.data || "Failed to create category.");
+        notify(err.response?.data || "Failed to create category.");
       });
   };
 
@@ -499,7 +512,7 @@ export default function Transactions() {
       Tags: updatedTags
     }).catch(err => {
       console.error("Failed to update tags", err);
-      alert("Failed to update tags. Please try again.");
+      notify("Failed to update tags. Please try again.");
       setSelectedTx(prev => prev && txKey(prev) === txKey(t) ? { ...prev, tags: previousTags } : prev);
       setTx(prev => prev.map(item =>
         txKey(item) === txKey(t) ? { ...item, tags: previousTags } : item
@@ -538,7 +551,7 @@ export default function Transactions() {
       }
     } catch (err) {
       console.error("Failed to create tag", err);
-      alert(err.response?.data || "Failed to create tag.");
+      notify(err.response?.data || "Failed to create tag.");
     }
   };
 
@@ -564,7 +577,7 @@ export default function Transactions() {
       Note: trimmed
     }).catch(err => {
       console.error("Failed to update note", err);
-      alert("Failed to update note. Please try again.");
+      notify("Failed to update note. Please try again.");
       setSelectedTx(prev => prev && txKey(prev) === txKey(t) ? { ...prev, note: previousNote } : prev);
       setTx(prev => prev.map(item =>
         txKey(item) === txKey(t) ? { ...item, note: previousNote } : item
@@ -604,10 +617,10 @@ export default function Transactions() {
       clearSelection();
       setSelectedTx(null);
       setRefreshKey(k => k + 1);
-      if (updated === 0) alert(`Nothing to change — ${describe} left every selected transaction as it was.`);
+      if (updated === 0) notify(`Nothing to change — ${describe} left every selected transaction as it was.`, "info");
     } catch (err) {
       console.error("Bulk update failed", err);
-      alert(err.response?.data?.message || "Bulk update failed. Please try again.");
+      notify(err.response?.data?.message || "Bulk update failed. Please try again.");
     } finally {
       setBulkBusy(false);
     }
@@ -652,7 +665,7 @@ export default function Transactions() {
     api.get(`/statements/${effectiveAccountId}?${params.toString()}`)
       .then(res => {
         let allTx = Array.isArray(res.data) ? res.data : (res.data.transactions || []);
-        if (allTx.length === 0) return alert("No transactions to export.");
+        if (allTx.length === 0) { notify("No transactions to export.", "info"); return; }
 
         const headers = ["Date", "Merchant", "Category", "Description", "Debit", "Credit", "Balance", "Mode", "UPI Reference"];
         if (isAllAccounts) headers.unshift("Account");
@@ -686,7 +699,7 @@ export default function Transactions() {
       })
       .catch(err => {
         console.error("Export failed", err);
-        alert("Failed to export transactions.");
+        notify("Failed to export transactions.");
       });
   };
 
@@ -857,13 +870,21 @@ export default function Transactions() {
           background: ${T.surface}; color: ${T.text}; font-family: inherit;
         }
         .tx-bulk-tag:focus { border-color: ${T.indigo}; }
+        .tx-tablet-cat {
+          display: none;
+          font-size: 10.5px; font-weight: 600; color: ${T.muted};
+          background: var(--surface-2); border: 1px solid ${T.borderSub};
+          padding: 0 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+        }
         @container tx-page (max-width: 680px) {
           .tx-row, .tx-head { grid-template-columns: ${canEdit ? '36px ' : ''}58px minmax(0,1fr) 104px; gap: 10px; padding: 12px 14px; }
           .tx-col-cat { display: none; }
+          .tx-tablet-cat { display: inline-flex; }
         }
         @media (max-width: 800px) {
           .tx-row, .tx-head { grid-template-columns: ${canEdit ? '36px ' : ''}60px minmax(0,1fr) 110px; }
           .tx-col-cat { display: none; }
+          .tx-tablet-cat { display: inline-flex; }
         }
         @media (max-width: 640px) {
           .tx-search-container {
@@ -905,6 +926,7 @@ export default function Transactions() {
             order: 2 !important;
             text-align: right !important;
           }
+          .tx-tablet-cat { display: none !important; }
           .tx-col-cat {
             order: 3 !important;
             flex: 1 1 100% !important;
@@ -1295,6 +1317,9 @@ export default function Transactions() {
                         <span className="tx-mobile-date" style={{ display: 'none', fontSize: '11px', fontWeight: 600, color: T.faint }}>
                           {d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ·
                         </span>
+                        {t.category && (
+                          <span className="tx-tablet-cat">{t.category}</span>
+                        )}
                         {isAllAccounts && (
                           <span
                             title="Account"
@@ -1823,6 +1848,15 @@ export default function Transactions() {
             return { ...item, tags: item.tags.filter(t => t.toLowerCase() !== deletedName.toLowerCase()) };
           }));
         }}
+      />
+      <ConfirmDialog
+        open={!!confirmTxAction}
+        title={confirmTxAction?.title}
+        message={confirmTxAction?.message}
+        confirmLabel={confirmTxAction?.confirmLabel}
+        danger={confirmTxAction?.danger}
+        onConfirm={() => confirmTxAction?.onConfirm?.()}
+        onCancel={() => setConfirmTxAction(null)}
       />
     </div>
   );

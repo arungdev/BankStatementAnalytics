@@ -60,6 +60,7 @@ if (!string.IsNullOrWhiteSpace(configuredUrls) && string.IsNullOrEmpty(Environme
     Environment.SetEnvironmentVariable("ASPNETCORE_URLS", configuredUrls);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 SecurityRuntime.Configure(builder.Configuration);
 BankStatementAnalytics.Tenancy.AppTenantRuntime.Configure(builder.Configuration);
 AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(1));
@@ -106,7 +107,7 @@ builder.Services.AddControllersWithViews(options => options.Filters.AddService<S
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = 51_000_000;
-    options.MemoryBufferThreshold = 51_000_000; // no temporary upload files on the server
+    options.MemoryBufferThreshold = 51_000_000; // intentional: keeps plaintext bank statements off OS temp disk (statement upload cap is 25 MB)
     options.ValueLengthLimit = 1_000_000;
 });
 
@@ -333,6 +334,13 @@ app.UseAuthorization();
 
 // Map API controllers that use [Route("...")] attributes
 app.MapControllers();
+
+// Return JSON 404 for unmatched /api/* routes instead of falling back to SPA index.html.
+app.Map("/api/{**catchall}", async context =>
+{
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    await context.Response.WriteAsJsonAsync(new { message = "API endpoint not found." });
+});
 
 // Forward any requests that don't match an API endpoint to the React frontend.
 // Must be anonymous: the SPA shell has to load so its own login/setup screens can

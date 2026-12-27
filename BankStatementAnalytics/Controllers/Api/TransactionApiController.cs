@@ -17,9 +17,9 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         // GET: api/transactions?accountId=1
         [HttpGet]
-        public async Task<IActionResult> GetByAccount(int accountId)
+        public async Task<IActionResult> GetByAccount(long accountId, [FromQuery] int? page = null, [FromQuery] int? pageSize = null)
         {
-            var account = await BankStatementAnalytics.Tenancy.AppDatabase.GetByIdAsync<Account>((long)accountId);
+            var account = await BankStatementAnalytics.Tenancy.AppDatabase.GetByIdAsync<Account>(accountId);
             if (!Owns(account))
                 return NotFound();
 
@@ -27,9 +27,18 @@ namespace BankStatementAnalytics.Controllers.Api
 
             // Project only the needed columns server-side (async, ordered in SQL) rather than
             // hydrating whole entities and their CounterParty via lazy loads.
-            var rows = await session.Query<BankTransaction>()
+            IQueryable<BankTransaction> txQuery = session.Query<BankTransaction>()
                 .Where(t => t.AccountId == accountId)
                 .OrderByDescending(t => t.TransactionDate)
+                .ThenByDescending(t => t.BankReference)
+                .ThenByDescending(t => t.TransactionType);
+            if (page.HasValue && pageSize.HasValue)
+            {
+                var safeSize = Math.Clamp(pageSize.Value, 1, 500);
+                var safePage = Math.Max(1, page.Value);
+                txQuery = txQuery.Skip((safePage - 1) * safeSize).Take(safeSize);
+            }
+            var rows = await txQuery
                 .Select(t => new
                 {
                     t.AccountId,
@@ -109,13 +118,18 @@ namespace BankStatementAnalytics.Controllers.Api
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
             using var tx = session.BeginTransaction();
 
-            var transaction = session.Query<BankTransaction>()
-                .SingleOrDefault(t => t.AccountId == request.AccountId
-                                    && t.BankReference == request.BankReference
-                                    && t.BankType == request.BankType);
-
-            if (transaction == null)
+            var txQuery = session.Query<BankTransaction>()
+                .Where(t => t.AccountId == request.AccountId
+                         && t.BankReference == request.BankReference
+                         && t.BankType == request.BankType);
+            if (!string.IsNullOrWhiteSpace(request.TransactionType))
+                txQuery = txQuery.Where(t => t.TransactionType == request.TransactionType);
+            var matches = txQuery.Take(2).ToList();
+            if (matches.Count == 0)
                 return NotFound();
+            if (matches.Count > 1)
+                return Conflict(new { message = "Multiple transactions share this bank reference; specify transactionType." });
+            var transaction = matches[0];
 
             if (request.OnlyIfUncategorized)
             {
@@ -162,13 +176,18 @@ namespace BankStatementAnalytics.Controllers.Api
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
             using var tx = session.BeginTransaction();
 
-            var transaction = session.Query<BankTransaction>()
-                .SingleOrDefault(t => t.AccountId == request.AccountId
-                                    && t.BankReference == request.BankReference
-                                    && t.BankType == request.BankType);
-
-            if (transaction == null)
+            var txQuery = session.Query<BankTransaction>()
+                .Where(t => t.AccountId == request.AccountId
+                         && t.BankReference == request.BankReference
+                         && t.BankType == request.BankType);
+            if (!string.IsNullOrWhiteSpace(request.TransactionType))
+                txQuery = txQuery.Where(t => t.TransactionType == request.TransactionType);
+            var matches = txQuery.Take(2).ToList();
+            if (matches.Count == 0)
                 return NotFound();
+            if (matches.Count > 1)
+                return Conflict(new { message = "Multiple transactions share this bank reference; specify transactionType." });
+            var transaction = matches[0];
 
             transaction.Tags = TransactionTags.Normalize(request.Tags, lowercase: true);
 
@@ -195,13 +214,18 @@ namespace BankStatementAnalytics.Controllers.Api
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
             using var tx = session.BeginTransaction();
 
-            var transaction = session.Query<BankTransaction>()
-                .SingleOrDefault(t => t.AccountId == request.AccountId
-                                    && t.BankReference == request.BankReference
-                                    && t.BankType == request.BankType);
-
-            if (transaction == null)
+            var txQuery = session.Query<BankTransaction>()
+                .Where(t => t.AccountId == request.AccountId
+                         && t.BankReference == request.BankReference
+                         && t.BankType == request.BankType);
+            if (!string.IsNullOrWhiteSpace(request.TransactionType))
+                txQuery = txQuery.Where(t => t.TransactionType == request.TransactionType);
+            var matches = txQuery.Take(2).ToList();
+            if (matches.Count == 0)
                 return NotFound();
+            if (matches.Count > 1)
+                return Conflict(new { message = "Multiple transactions share this bank reference; specify transactionType." });
+            var transaction = matches[0];
 
             transaction.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
 
@@ -251,11 +275,13 @@ namespace BankStatementAnalytics.Controllers.Api
             foreach (var chunk in refs.Chunk(chunkSize))
             {
                 var batch = chunk.ToList();
-                var transactions = await session.Query<BankTransaction>()
+                var batchQuery = session.Query<BankTransaction>()
                     .Where(t => t.AccountId == request.AccountId
                              && t.BankType == request.BankType
-                             && batch.Contains(t.BankReference))
-                    .ToListAsync();
+                             && batch.Contains(t.BankReference));
+                if (!string.IsNullOrWhiteSpace(request.TransactionType))
+                    batchQuery = batchQuery.Where(t => t.TransactionType == request.TransactionType);
+                var transactions = await batchQuery.ToListAsync();
 
                 foreach (var transaction in transactions)
                 {
@@ -271,7 +297,10 @@ namespace BankStatementAnalytics.Controllers.Api
                             var tags = SplitTags(transaction.Tags);
                             if (tags.Contains(tagValue)) continue; // already tagged — leave it untouched
                             tags.Add(tagValue);
-                            transaction.Tags = string.Join(",", tags);
+                            var joined = string.Join(",", tags);
+                            if (joined.Length > 255)
+                                return BadRequest(new { message = "Adding this tag exceeds the 255-character limit on one or more selected transactions." });
+                            transaction.Tags = joined;
                             break;
                         }
 
@@ -336,6 +365,27 @@ namespace BankStatementAnalytics.Controllers.Api
             if (!Owns(account)) return NotFound();
 
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
+            var positiveSplits = req.Splits?.Where(item => item.Amount > 0).ToList() ?? new List<SplitItemDto>();
+            if (positiveSplits.Count > 0)
+            {
+                var parentQuery = session.Query<BankTransaction>()
+                    .Where(t => t.AccountId == req.AccountId
+                             && t.BankReference == req.BankReference
+                             && t.BankType == req.BankType);
+                if (!string.IsNullOrWhiteSpace(req.TransactionType))
+                    parentQuery = parentQuery.Where(t => t.TransactionType == req.TransactionType);
+                var parents = await parentQuery.Take(2).ToListAsync();
+                if (parents.Count == 0)
+                    return NotFound(new { message = "Parent transaction not found." });
+                if (parents.Count > 1)
+                    return Conflict(new { message = "Multiple transactions share this bank reference; specify transactionType." });
+                if (parents[0].Debit <= 0)
+                    return BadRequest(new { message = "Only debit transactions can be split across categories." });
+                var splitTotal = positiveSplits.Sum(item => item.Amount);
+                if (splitTotal > parents[0].Debit + 0.01m)
+                    return BadRequest(new { message = $"Split amounts ({splitTotal:0.00}) cannot exceed transaction debit ({parents[0].Debit:0.00})." });
+            }
+
             using var tx = session.BeginTransaction();
 
             // Remove existing splits
@@ -379,6 +429,7 @@ namespace BankStatementAnalytics.Controllers.Api
         public long AccountId { get; set; }
         public string BankReference { get; set; } = string.Empty;
         public string BankType { get; set; } = string.Empty;
+        public string? TransactionType { get; set; }
         public List<SplitItemDto> Splits { get; set; } = new();
     }
 
@@ -394,6 +445,7 @@ namespace BankStatementAnalytics.Controllers.Api
     {
         public long AccountId { get; set; }
         public string BankType { get; set; } = string.Empty;
+        public string? TransactionType { get; set; }
         public List<string> BankReferences { get; set; } = new();
         /// <summary>"category", "addTag" or "removeTag".</summary>
         public string Action { get; set; } = string.Empty;
@@ -407,6 +459,7 @@ namespace BankStatementAnalytics.Controllers.Api
         public long AccountId { get; set; }
         public string BankReference { get; set; } = string.Empty;
         public string BankType { get; set; } = string.Empty;
+        public string? TransactionType { get; set; }
         public string? Note { get; set; }
     }
 
@@ -415,6 +468,7 @@ namespace BankStatementAnalytics.Controllers.Api
         public long AccountId { get; set; }
         public string BankReference { get; set; } = string.Empty;
         public string BankType { get; set; } = string.Empty;
+        public string? TransactionType { get; set; }
         public List<string> Tags { get; set; } = new();
     }
 
@@ -423,6 +477,7 @@ namespace BankStatementAnalytics.Controllers.Api
         public long AccountId { get; set; }
         public string BankReference { get; set; } = string.Empty;
         public string BankType { get; set; } = string.Empty;
+        public string? TransactionType { get; set; }
         public string? Category { get; set; }
         public string? SubCategory { get; set; }
         public bool OnlyIfUncategorized { get; set; }

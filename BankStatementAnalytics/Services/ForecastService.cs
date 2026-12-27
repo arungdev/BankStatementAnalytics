@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NHibernate.Linq;
 using Common.Framework.Data;
+using BankStatementAnalytics.EnumClass;
 using BankStatementAnalytics.Models;
 
 namespace BankStatementAnalytics.Services
@@ -16,13 +17,29 @@ namespace BankStatementAnalytics.Services
             _billService = billService;
         }
 
-        public ForecastResult GenerateForecast(long userId, int? accountId = null, string? accountIds = null, int daysAhead = 60)
+        public ForecastResult GenerateForecast(long userId, long? accountId = null, string? accountIds = null, int daysAhead = 60)
         {
             using var session = BankStatementAnalytics.Tenancy.AppDatabase.GetSession();
 
             var ownedIds = AccountAccess.OwnedIdSet(session, userId);
             var (status, ids) = AccountAccess.ResolveScope(ownedIds, accountIds, accountId ?? 0);
             if (status == AccountAccess.ScopeStatus.NotFound || ids.Count == 0)
+            {
+                return new ForecastResult
+                {
+                    StartingBalance = 0,
+                    Projections = new List<DailyProjection>(),
+                    Alerts = new List<string>()
+                };
+            }
+
+            // Exclude credit cards: card rows carry no running bank balance (Balance = 0)
+            // and would produce a fake deficit or double-count against bank statements.
+            ids = session.Query<Account>()
+                .Where(a => ids.Contains(a.Id) && a.BankName != Bank.HDFCCreditCard)
+                .Select(a => a.Id)
+                .ToList();
+            if (ids.Count == 0)
             {
                 return new ForecastResult
                 {
@@ -42,6 +59,9 @@ namespace BankStatementAnalytics.Services
                 var latest = session.Query<BankTransaction>()
                     .Where(t => t.AccountId == accId)
                     .OrderByDescending(t => t.TransactionDate)
+                    .ThenByDescending(t => t.ImportedOn)
+                    .ThenByDescending(t => t.BankReference)
+                    .ThenByDescending(t => t.TransactionType)
                     .Select(t => (decimal?)t.Balance)
                     .FirstOrDefault();
 
@@ -78,7 +98,7 @@ namespace BankStatementAnalytics.Services
             // Detect monthly salary if consistent credit occurs in 2+ months
             var salaryCandidates = pastCredits
                 .GroupBy(c => new { Key = c.MerchantName?.Trim().ToUpperInvariant() ?? "", ApproxAmount = Math.Round(c.Amount / 1000) * 1000 })
-                .Where(g => g.Count() >= 2 && g.Key.ApproxAmount >= 10000)
+                .Where(g => g.Select(x => (x.Date.Year, x.Date.Month)).Distinct().Count() >= 2 && g.Key.ApproxAmount >= 10000)
                 .Select(g => new
                 {
                     Name = g.First().MerchantName,
@@ -145,7 +165,7 @@ namespace BankStatementAnalytics.Services
 
             if (lowestBalance < 0 && lowDate.HasValue)
             {
-                alerts.Add($"Projected deficit on {lowDate.Value:dd MMM yyyy}: balance may dip to ₹{lowestBalance:N0}");
+                alerts.Add($"Projected deficit on {lowDate.Value:dd MMM yyyy}: balance may dip to -₹{Math.Abs(lowestBalance):N0}");
             }
             else if (lowestBalance < 5000 && lowDate.HasValue)
             {

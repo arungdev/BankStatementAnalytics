@@ -19,7 +19,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // GET: api/export/transactions?accountId=1&accountIds=1,2&startDate=...&endDate=...&format=csv
         [HttpGet("transactions")]
         public async Task<IActionResult> ExportTransactions(
-            [FromQuery] int accountId,
+            [FromQuery] long accountId,
             [FromQuery] string? accountIds = null,
             [FromQuery] DateTime? startDate = null,
             [FromQuery] DateTime? endDate = null,
@@ -81,7 +81,9 @@ namespace BankStatementAnalytics.Controllers.Api
             }
 
             var rows = await query
-                .OrderByDescending(t => t.TransactionDate)
+                .OrderByDescending(t => t.EffectiveDate ?? t.TransactionDate)
+                .ThenByDescending(t => t.BankReference)
+                .ThenBy(t => t.AccountId)
                 .Select(t => new
                 {
                     Date = t.EffectiveDate ?? t.TransactionDate,

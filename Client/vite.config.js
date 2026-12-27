@@ -13,9 +13,7 @@ export default defineConfig({
     port: 5007,
     proxy: {
       "/api": {
-        // http://localhost:5000 is bound by both the "http" and "https" launch
-        // profiles (see Properties/launchSettings.json), so this works regardless
-        // of which profile `dotnet run` was started with.
+        // Proxies API requests to the local ASP.NET Core backend on port 5080.
         target: "http://localhost:5080",
         // Keep the browser's Host header so backend same-origin CSRF checks match Origin
         // when proxying to the Production server on 5080.

@@ -17,6 +17,7 @@ namespace BankStatementAnalytics.Services
             if (accountIds.Count == 0)
                 return new List<DuplicateAlert>();
 
+            lookbackDays = Math.Clamp(lookbackDays, 1, 3650);
             var since = DateTime.Today.AddDays(-lookbackDays);
 
             var debits = session.Query<BankTransaction>()

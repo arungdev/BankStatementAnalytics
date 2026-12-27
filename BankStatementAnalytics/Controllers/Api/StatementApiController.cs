@@ -98,7 +98,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // CSV contract as trends/merchants); each row then carries its own account.
         [HttpGet("{accountId}")]
         public async Task<IActionResult> GetTransactions(
-     int accountId,
+     long accountId,
      [FromQuery] string? accountIds = null,
      [FromQuery] int page = 1,
      [FromQuery] int pageSize = 0,
@@ -531,9 +531,9 @@ namespace BankStatementAnalytics.Controllers.Api
         [HttpPost("upload")]
         [RequestSizeLimit(26_000_000)]
         [RequestFormLimits(MultipartBodyLengthLimit = 26_000_000)]
-        public async Task<IActionResult> Upload(IFormFile file, [FromForm] int accountId, [FromForm] string? password = null)
+        public async Task<IActionResult> Upload(IFormFile file, [FromForm] long accountId, [FromForm] string? password = null)
         {
-            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>((long)accountId);
+            var account = BankStatementAnalytics.Tenancy.AppDatabase.GetById<Account>(accountId);
             if (account is null || !Owns(account))
                 return NotFound();
 
@@ -601,6 +601,53 @@ namespace BankStatementAnalytics.Controllers.Api
             }
 
             var transactions = session.Query<BankTransaction>().Where(t => t.UploadId == id).ToList();
+            var deletedKeys = transactions
+                .Select(t => (t.AccountId, t.BankReference, BankType: t.BankType ?? string.Empty))
+                .ToHashSet();
+            if (deletedKeys.Count > 0)
+            {
+                var deletedRefs = deletedKeys.Select(k => k.BankReference).Distinct().ToList();
+                foreach (var refChunk in deletedRefs.Chunk(250))
+                {
+                    var batch = refChunk.ToList();
+                    var splits = session.Query<TransactionSplit>()
+                        .Where(s => s.ParentAccountId == uploadAccount!.Id && batch.Contains(s.ParentBankReference))
+                        .ToList();
+                    foreach (var sp in splits)
+                        if (deletedKeys.Contains((sp.ParentAccountId, sp.ParentBankReference, sp.ParentBankType ?? string.Empty)))
+                            await session.DeleteAsync(sp);
+
+                    var splitGroups = session.Query<SplitGroup>()
+                        .Where(g => g.ParentAccountId == uploadAccount!.Id && g.ParentBankReference != null && batch.Contains(g.ParentBankReference))
+                        .ToList();
+                    foreach (var g in splitGroups)
+                    {
+                        if (deletedKeys.Contains((g.ParentAccountId!.Value, g.ParentBankReference!, g.ParentBankType ?? string.Empty)))
+                        {
+                            g.ParentAccountId = null;
+                            g.ParentBankReference = null;
+                            g.ParentBankType = null;
+                            g.ParentTransactionType = null;
+                            await session.UpdateAsync(g);
+                        }
+                    }
+
+                    var splitMembers = session.Query<SplitGroupMember>()
+                        .Where(m => m.LinkedAccountId == uploadAccount!.Id && m.LinkedBankReference != null && batch.Contains(m.LinkedBankReference))
+                        .ToList();
+                    foreach (var m in splitMembers)
+                    {
+                        if (deletedKeys.Contains((m.LinkedAccountId!.Value, m.LinkedBankReference!, m.LinkedBankType ?? string.Empty)))
+                        {
+                            m.LinkedAccountId = null;
+                            m.LinkedBankReference = null;
+                            m.LinkedBankType = null;
+                            m.LinkedTransactionType = null;
+                            await session.UpdateAsync(m);
+                        }
+                    }
+                }
+            }
             foreach (var t in transactions) { await session.DeleteAsync(t); }
 
             // A CC statement upload also produced a statement summary — revert it too.

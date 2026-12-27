@@ -17,6 +17,7 @@ namespace BankStatementAnalytics.Services
             if (accountIds.Count == 0)
                 return new List<AnomalyAlert>();
 
+            lookbackDays = Math.Clamp(lookbackDays, 1, 3650);
             var today = DateTime.Today;
             var since = today.AddDays(-lookbackDays);
 
@@ -42,7 +43,9 @@ namespace BankStatementAnalytics.Services
 
             // 1. Large single debit anomalies (> 3x median debit and >= 10,000)
             var sortedAmounts = debits.Select(d => d.Debit).OrderBy(a => a).ToList();
-            var median = sortedAmounts[sortedAmounts.Count / 2];
+            var median = sortedAmounts.Count % 2 == 1
+                ? sortedAmounts[sortedAmounts.Count / 2]
+                : (sortedAmounts[(sortedAmounts.Count / 2) - 1] + sortedAmounts[sortedAmounts.Count / 2]) / 2m;
             var highThreshold = Math.Max(median * 3.0m, 10000m);
 
             var recent30Days = today.AddDays(-30);
@@ -57,7 +60,7 @@ namespace BankStatementAnalytics.Services
                 var ratio = median > 0 ? Math.Round(t.Debit / median, 1) : 1;
                 alerts.Add(new AnomalyAlert
                 {
-                    Id = $"large_{t.BankReference}",
+                    Id = $"large_{t.AccountId}_{t.BankReference}",
                     Type = "LargeSpend",
                     Severity = t.Debit >= highThreshold * 1.5m ? "critical" : "warning",
                     Title = "Unusually Large Spend",

@@ -338,7 +338,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 if (secondary is null || !Owns(secondary)) continue;
 
                 // Remember the secondary's name so we don't recreate it on future uploads!
-                if (!primary.Aliases.Contains(secondary.Name))
+                if (!primary.Aliases.Any(a => string.Equals(a?.Trim(), secondary.Name?.Trim(), StringComparison.OrdinalIgnoreCase)))
                 {
                     primary.Aliases.Add(secondary.Name);
                 }
@@ -346,7 +346,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 // Copy over any existing aliases the secondary had
                 foreach (var alias in secondary.Aliases)
                 {
-                    if (!primary.Aliases.Contains(alias))
+                    if (!primary.Aliases.Any(a => string.Equals(a?.Trim(), alias?.Trim(), StringComparison.OrdinalIgnoreCase)))
                     {
                         primary.Aliases.Add(alias);
                     }
@@ -381,6 +381,13 @@ namespace BankStatementAnalytics.Controllers.Api
                 // updating each row. Runs directly against the DB (single unified table).
                 await session.CreateQuery(
                         "update BankTransaction set CounterParty = :primary where CounterParty.Id = :secId")
+                    .SetParameter("primary", primary)
+                    .SetParameter("secId", secId)
+                    .ExecuteUpdateAsync();
+
+                // Reassign recurring bills referencing secondary so FK_805D9587 does not fail on commit.
+                await session.CreateQuery(
+                        "update RecurringBill set CounterParty = :primary where CounterParty.Id = :secId")
                     .SetParameter("primary", primary)
                     .SetParameter("secId", secId)
                     .ExecuteUpdateAsync();

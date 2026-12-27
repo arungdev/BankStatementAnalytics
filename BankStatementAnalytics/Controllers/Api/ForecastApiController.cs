@@ -19,7 +19,7 @@ namespace BankStatementAnalytics.Controllers.Api
         // GET: api/forecast?accountId=1&accountIds=1,2&days=60
         [HttpGet]
         public IActionResult GetForecast(
-            [FromQuery] int? accountId = null,
+            [FromQuery] long? accountId = null,
             [FromQuery] string? accountIds = null,
             [FromQuery] int days = 60)
         {

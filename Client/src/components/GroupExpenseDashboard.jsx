@@ -186,7 +186,9 @@ export default function GroupExpenseDashboard({ groups, onExpense, setPageHeader
             options={groupOptions}
             onSelect={selectGroup}
             placeholder="All groups"
-            menuWidth={240}
+            menuWidth={268}
+            searchable
+            searchPlaceholder="Search groups…"
           />
         </FilterGroup>
         <FilterGroup>
@@ -252,7 +254,7 @@ export default function GroupExpenseDashboard({ groups, onExpense, setPageHeader
               <span className="gd-kpi-label">Total expenses</span>
             </div>
             <span className="gd-kpi-pill gd-kpi-pill--hero">
-              {number.format(filtered.length)} items
+              {number.format(filtered.length)} {filtered.length === 1 ? 'item' : 'items'}
             </span>
           </div>
           <p className="gd-kpi-value">{amount(totals.total)}</p>

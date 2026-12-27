@@ -258,6 +258,23 @@ namespace BankStatementAnalytics.Migrations
                   if (ctx.Provider == DatabaseProvider.PostgreSQL)
                       ctx.Execute("ALTER TABLE accounts ALTER COLUMN statementpassword TYPE VARCHAR(2000)");
               });
+
+            mb.ForVersion(9)
+              .AddStep("Align legacy Postgres transfergroupid column to VARCHAR(50)", ctx => {
+                  if (ctx.Provider != DatabaseProvider.PostgreSQL) return;
+                  ctx.Execute(@"DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'bank_transactions'
+      AND column_name = 'transfergroupid'
+      AND data_type = 'uuid'
+  ) THEN
+    ALTER TABLE bank_transactions ALTER COLUMN transfergroupid TYPE VARCHAR(50) USING transfergroupid::text;
+  END IF;
+END $$;");
+              });
         }
     }
 }

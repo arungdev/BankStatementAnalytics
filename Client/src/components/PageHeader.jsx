@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FiSettings, FiChevronDown, FiCheck, FiMenu } from 'react-icons/fi';
+import { FiSettings, FiChevronDown, FiCheck, FiMenu, FiSearch, FiX } from 'react-icons/fi';
 import './filter-chip.css';
 
 /**
@@ -256,20 +256,32 @@ export function FilterDropdownChip({
   placeholder = 'No data',
   disabled,
   menuWidth = 190,
+  searchable,
+  searchPlaceholder = 'Search…',
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
+  const [search, setSearch] = useState('');
   const ref = useRef(null);
   const menuRef = useRef(null);
   const activeRef = useRef(null);
+  const searchRef = useRef(null);
+  const scrolledOnOpenRef = useRef(false);
+
+  const showSearch = searchable === true || (searchable !== false && options.length > 8);
+
+  const closeMenu = () => {
+    setOpen(false);
+    setSearch('');
+  };
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e) => {
       if (ref.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
-      setOpen(false);
+      closeMenu();
     };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -279,37 +291,71 @@ export function FilterDropdownChip({
   }, [open]);
 
   // Keep the portalled menu pinned to the trigger so overflow-x on the filter
-  // row never clips it or scrolls the header row vertically.
+  // row never clips it or scrolls the header row vertically. Ignore scroll
+  // events originating inside the menu itself so scrolling options never snaps
+  // the viewport or re-triggers scrollIntoView.
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      scrolledOnOpenRef.current = false;
+      return;
+    }
     const place = () => {
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
       const estimatedWidth = Math.max(menuWidth, r.width);
       const maxLeft = Math.max(8, window.innerWidth - estimatedWidth - 8);
-      setPos({
+      const next = {
         top: r.bottom + 6,
         left: Math.max(8, Math.min(r.left, maxLeft)),
         minWidth: menuWidth,
-      });
+      };
+      setPos((prev) => (
+        prev && prev.top === next.top && prev.left === next.left && prev.minWidth === next.minWidth
+          ? prev
+          : next
+      ));
+    };
+    const onScroll = (e) => {
+      if (menuRef.current?.contains(e.target)) return;
+      place();
     };
     place();
     window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, menuWidth]);
 
-  // Keep the current selection visible when the menu opens.
+  // Scroll the current selection into view once when the menu opens (never on
+  // subsequent scroll/reposition updates), and focus the search box when shown.
   useEffect(() => {
-    if (open && pos) activeRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [open, pos]);
+    if (!open || !pos || scrolledOnOpenRef.current) return;
+    scrolledOnOpenRef.current = true;
+    activeRef.current?.scrollIntoView({ block: 'nearest' });
+    if (showSearch) searchRef.current?.focus({ preventScroll: true });
+  }, [open, pos, showSearch]);
 
-  // Roving focus: ↑/↓ move through the option buttons from the trigger or menu.
+  const query = search.trim().toLowerCase();
+  const visibleOptions = query
+    ? options.filter((o) =>
+        `${o.label ?? ''} ${o.menuLabel ?? ''} ${o.group ?? ''}`.toLowerCase().includes(query)
+      )
+    : options;
+
+  // Roving focus: ↑/↓ move through the option buttons from the trigger, search box, or menu.
   const onKeyNav = (e) => {
-    if (!open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    if (!open) return;
+    if (e.key === 'Enter' && e.target === searchRef.current) {
+      e.preventDefault();
+      if (visibleOptions.length > 0) {
+        onSelect(visibleOptions[0].value);
+        closeMenu();
+      }
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const items = [...(menuRef.current?.querySelectorAll('.filter-chip-option') ?? [])];
     if (items.length === 0) return;
@@ -322,33 +368,65 @@ export function FilterDropdownChip({
 
   const selected = options.find(o => o.value === value);
 
+  const optionNodes = visibleOptions.length > 0 ? visibleOptions.map((o, i) => {
+    const active = o.value === value;
+    const showHeader = o.group && o.group !== visibleOptions[i - 1]?.group;
+    return (
+      <Fragment key={o.value}>
+        {showHeader && <div className="filter-chip-group">{o.group}</div>}
+        <button
+          ref={active ? activeRef : undefined}
+          className={`filter-chip-option${active ? ' active' : ''}`}
+          onClick={() => { onSelect(o.value); closeMenu(); }}
+          role="option"
+          aria-selected={active}
+        >
+          <span style={{ flex: 1 }}>{o.menuLabel ?? o.label}</span>
+          {active && <FiCheck size={14} style={{ flexShrink: 0 }} />}
+        </button>
+      </Fragment>
+    );
+  }) : (
+    <div className="filter-chip-empty">No matches for &ldquo;{search.trim()}&rdquo;</div>
+  );
+
   const menu = open && pos && createPortal(
     <div
       ref={menuRef}
-      className="filter-chip-menu floating"
+      className={`filter-chip-menu floating${showSearch ? ' has-search' : ''}`}
       role="listbox"
       style={pos}
       onKeyDown={onKeyNav}
     >
-      {options.map((o, i) => {
-        const active = o.value === value;
-        const showHeader = o.group && o.group !== options[i - 1]?.group;
-        return (
-          <Fragment key={o.value}>
-            {showHeader && <div className="filter-chip-group">{o.group}</div>}
+      {showSearch && (
+        <div className="filter-chip-search-wrap">
+          <FiSearch size={13} className="filter-chip-search-icon" />
+          <input
+            ref={searchRef}
+            type="text"
+            className="filter-chip-search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+          />
+          {search && (
             <button
-              ref={active ? activeRef : undefined}
-              className={`filter-chip-option${active ? ' active' : ''}`}
-              onClick={() => { onSelect(o.value); setOpen(false); }}
-              role="option"
-              aria-selected={active}
+              type="button"
+              className="filter-chip-search-clear"
+              onClick={() => { setSearch(''); searchRef.current?.focus(); }}
+              aria-label="Clear search"
             >
-              <span style={{ flex: 1 }}>{o.menuLabel ?? o.label}</span>
-              {active && <FiCheck size={14} style={{ flexShrink: 0 }} />}
+              <FiX size={11} />
             </button>
-          </Fragment>
-        );
-      })}
+          )}
+        </div>
+      )}
+      {showSearch ? (
+        <div className="filter-chip-list">{optionNodes}</div>
+      ) : (
+        optionNodes
+      )}
     </div>,
     document.body,
   );
@@ -358,7 +436,7 @@ export function FilterDropdownChip({
       <button
         type="button"
         className={`filter-chip${open ? ' open' : ''}`}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => (open ? closeMenu() : setOpen(true))}
         disabled={disabled || options.length === 0}
         aria-haspopup="listbox"
         aria-expanded={open}

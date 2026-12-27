@@ -3,11 +3,13 @@ import RequestError from '../components/RequestError';
 import { useState, useCallback } from "react";
 import { FiPlus, FiEdit2, FiTrash2, FiPlay, FiCheck, FiRefreshCw } from "react-icons/fi";
 import api from '../api/client';
+import ConfirmDialog from './ConfirmDialog';
 import { Button, Modal, EmptyState, Switch, Badge } from '@common/client';
 
 
 export default function RulesManager() {
   const [applyingAll, setApplyingAll] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [applyResult, setApplyResult] = useState(null);
 
   // Modal
@@ -105,11 +107,17 @@ export default function RulesManager() {
     loadRules();
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this rule?')) return;
-    await api.delete(`/rules/${id}`);
-    loadRules();
-  };
+  const handleDelete = (id) => setConfirmAction({
+    title: 'Delete rule?',
+    message: 'Delete this categorization rule? Existing transactions keep their current categories.',
+    confirmLabel: 'Delete',
+    danger: true,
+    onConfirm: async () => {
+      await api.delete(`/rules/${id}`);
+      setConfirmAction(null);
+      loadRules();
+    },
+  });
 
   const handleToggle = async (r) => {
     await api.put(`/rules/${r.id}`, { ...r, enabled: !r.enabled });
@@ -134,8 +142,18 @@ export default function RulesManager() {
     }
   };
 
-  const handleApplyAll = async () => {
-    if (!window.confirm('Apply all enabled rules to all existing transactions? This will update matching categories, tags, and notes.')) return;
+  const handleApplyAll = () => setConfirmAction({
+    title: 'Apply all rules?',
+    message: 'Apply all enabled rules to all existing transactions? This will update matching categories, tags, and notes.',
+    confirmLabel: 'Apply rules',
+    danger: false,
+    onConfirm: async () => {
+      setConfirmAction(null);
+      await executeApplyAll();
+    },
+  });
+
+  const executeApplyAll = async () => {
     setApplyingAll(true);
     setApplyResult(null);
     try {
@@ -454,17 +472,10 @@ export default function RulesManager() {
                   Bank Type
                 </label>
                 <select
+                  className="field-select"
                   value={form.bankEquals}
                   onChange={e => setForm(f => ({ ...f, bankEquals: e.target.value }))}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--surface)',
-                    color: 'var(--text-main)',
-                    fontSize: '13px',
-                  }}
+                  style={{ width: '100%', fontSize: '13px' }}
                 >
                   <option value="">Any Bank</option>
                   <option value="HDFC">HDFC</option>
@@ -488,17 +499,10 @@ export default function RulesManager() {
                   Set Category
                 </label>
                 <select
+                  className="field-select"
                   value={form.setCategory}
                   onChange={e => setForm(f => ({ ...f, setCategory: e.target.value }))}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--surface)',
-                    color: 'var(--text-main)',
-                    fontSize: '13px',
-                  }}
+                  style={{ width: '100%', fontSize: '13px' }}
                 >
                   <option value="">Do not change</option>
                   {categories.map(c => (
@@ -596,6 +600,15 @@ export default function RulesManager() {
           </div>
         </form>
       </Modal>
+      <ConfirmDialog
+        open={!!confirmAction}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmLabel={confirmAction?.confirmLabel}
+        danger={confirmAction?.danger}
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }
