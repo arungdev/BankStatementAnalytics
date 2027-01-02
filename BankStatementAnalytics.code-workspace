@@ -1,0 +1,44 @@
+{
+  "folders": [
+    {
+      "name": "BankStatementAnalytics",
+      "path": "."
+    },
+    {
+      "name": "Client",
+      "path": "Client"
+    },
+    {
+      "name": "Tests/UI (Playwright E2E)",
+      "path": "Tests/UI"
+    },
+    {
+      "name": "Tests/ReusableTestFramework",
+      "path": "Tests/ReusableTestFramework"
+    }
+  ],
+  "settings": {
+    "dotnet.defaultSolution": "BankStatementAnalytics.sln",
+    "nodejs-testing.extensions": [
+      {
+        "extensions": ["mjs", "cjs", "js"],
+        "parameters": []
+      }
+    ],
+    "nodejs-testing.exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/vendor/**",
+      "**/.build/**"
+    ],
+    "playwright.reuseBrowser": true,
+    "testing.automaticallyOpenTestResults": "openOnTestFailure"
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-playwright.playwright",
+      "connor4312.nodejs-testing",
+      "ms-dotnettools.csdevkit"
+    ]
+  }
+}

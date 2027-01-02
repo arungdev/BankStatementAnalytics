@@ -1,3 +1,22 @@
 {
-  "dotnet.defaultSolution": "BankStatementAnalytics.sln"
+  "dotnet.defaultSolution": "BankStatementAnalytics.sln",
+  "nodejs-testing.extensions": [
+    {
+      "extensions": ["mjs", "cjs", "js"],
+      "parameters": []
+    }
+  ],
+  "nodejs-testing.include": [
+    "./Client/tests",
+    "./Common.Client/tests",
+    "./Tests/ReusableTestFramework/tests"
+  ],
+  "nodejs-testing.exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.build/**"
+  ],
+  "playwright.reuseBrowser": true,
+  "playwright.showTrace": false,
+  "testing.automaticallyOpenTestResults": "openOnTestFailure"
 }

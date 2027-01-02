@@ -1,0 +1,7 @@
+{
+  "recommendations": [
+    "ms-playwright.playwright",
+    "connor4312.nodejs-testing",
+    "ms-dotnettools.csdevkit"
+  ]
+}

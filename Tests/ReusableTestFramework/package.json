@@ -1,0 +1,17 @@
+{
+  "name": "@reusable/test-framework",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable, zero-dependency unit and Playwright E2E test framework reusable across any web, React, Node, or .NET SPA project.",
+  "exports": {
+    ".": "./index.js",
+    "./unit": "./unit/index.js",
+    "./e2e": "./e2e/index.js",
+    "./e2e/config": "./e2e/createConfig.js",
+    "./e2e/server": "./e2e/staticServer.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

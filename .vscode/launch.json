@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug: Client Unit Tests (node:test)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/Client",
+      "runtimeArgs": ["--test", "tests/domainUtils.test.js"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug: Reusable Framework Self-Tests",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "runtimeArgs": ["--test", "Tests/ReusableTestFramework/tests/framework.test.js"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug: Playwright E2E (Headed)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/Tests/UI",
+      "program": "${workspaceFolder}/Tests/UI/node_modules/@playwright/test/cli.js",
+      "args": ["test", "specs/reusable-flows.spec.mjs", "--project=chromium-desktop-light", "--headed"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

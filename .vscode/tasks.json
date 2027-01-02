@@ -1,0 +1,51 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Test: Reusable Framework Self-Tests",
+      "type": "shell",
+      "command": "node --test Tests/ReusableTestFramework/tests/*.test.js",
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Test: Client Unit Tests",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/Client" },
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Test: Playwright E2E (Chromium Desktop Light)",
+      "type": "shell",
+      "command": "npm test -- --project=chromium-desktop-light",
+      "options": { "cwd": "${workspaceFolder}/Tests/UI" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Test: Playwright E2E (All Browsers)",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/Tests/UI" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Build: Client for E2E",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/Client" },
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Test: Backend Regression Suites (.NET)",
+      "type": "shell",
+      "command": "powershell -NoProfile -Command \"foreach ($p in 'GPayMatching','SharedBills','ImportReliability','SbiStatements','UpdateInstallation') { dotnet run --project Tests/$p -p:ValidationBuild=true; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }\"",
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "shared" }
+    }
+  ]
+}

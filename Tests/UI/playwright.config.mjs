@@ -5,7 +5,7 @@ if (!/^[a-zA-Z0-9-]*$/.test(suffix)) throw new Error('Invalid report suffix');
 
 export default defineConfig({
   testDir: './specs',
-  testMatch: ['**/auth.spec.mjs', '**/deployment-features.spec.mjs'],
+  testMatch: ['**/auth.spec.mjs', '**/deployment-features.spec.mjs', '**/reusable-flows.spec.mjs', '**/full-coverage.spec.mjs'],
   snapshotPathTemplate: `${process.platform}/{projectName}/{testFilePath}/{arg}{ext}`,
   outputDir: `../../.build/ui-results${suffix}`,
   reporter: [['list'], ['html', { outputFolder: `../../.build/ui-report${suffix}`, open: 'never' }], ['json', { outputFile: `../../.build/ui-results${suffix}/results.json` }]],
