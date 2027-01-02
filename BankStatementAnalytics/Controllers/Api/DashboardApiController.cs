@@ -287,9 +287,25 @@ namespace BankStatementAnalytics.Controllers.Api
                 })
                 .ToListAsync();
 
+            var parentOffsets = await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
+            var adjustedRows = rows.Select(t => new
+            {
+                t.AccountId,
+                t.BankReference,
+                t.BankType,
+                Debit = SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets),
+                t.CategoryOverride,
+                t.SubCategoryOverride,
+                t.MerchantName,
+                t.MerchantCategory,
+                t.Tags,
+                t.OriginalCurrency,
+                t.OriginalAmount
+            }).ToList();
+
             var splitsLookup = await TransactionSplitHelper.GetSplitsLookupAsync(session, ids);
 
-            var expandedRows = rows
+            var expandedRows = adjustedRows
                 .SelectMany(t => TransactionSplitHelper.ExpandSpend(
                     t.AccountId,
                     t.BankReference,
@@ -313,7 +329,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 .ToList();
 
             // By Merchant
-            var byMerchant = rows
+            var byMerchant = adjustedRows
                 .Where(t => t.MerchantName != null)
                 .GroupBy(t => t.MerchantName!)
                 .Select(g => new
@@ -327,7 +343,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 .ToList();
 
             // By Tag (Tags is a CSV column — must be split in memory)
-            var byTag = rows
+            var byTag = adjustedRows
                 .Where(t => !string.IsNullOrWhiteSpace(t.Tags))
                 .SelectMany(t => t.Tags!.Split(',')
                     .Select(tag => new { tag = tag.Trim(), t.Debit }))
@@ -342,7 +358,7 @@ namespace BankStatementAnalytics.Controllers.Api
                 .ToList();
 
             // By Forex Currency
-            var byForex = rows
+            var byForex = adjustedRows
                 .Where(t => !string.IsNullOrWhiteSpace(t.OriginalCurrency))
                 .GroupBy(t => t.OriginalCurrency!)
                 .Select(g => new
@@ -416,7 +432,8 @@ namespace BankStatementAnalytics.Controllers.Api
                 }
             }
 
-            return Ok(await InsightTransactionPaging.ReadAsync(session, query, groupBy, groupValue, page, pageSize));
+            var parentOffsets = await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
+            return Ok(await InsightTransactionPaging.ReadAsync(session, query, groupBy, groupValue, page, pageSize, parentOffsets));
         }
     }
 }

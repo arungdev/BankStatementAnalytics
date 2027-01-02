@@ -391,6 +391,12 @@ var hdfc = new HdfcPdfParser().Parse(string.Join(separator, "01/10/26", "UPI-TES
 Check(hdfc.Count == 1 && hdfc[0].Debit == 1234.50m && hdfc[0].AccountId == 17, "HDFC normalized PDF parses comma amounts");
 var iob = new IobPdfParser().Parse(string.Join(separator, "01/10/2026", "01/10/2026", "", "UPI/123456789012/ALICE", "TRF", "TRF 445.00", "", "555.00"), 18).ToList();
 Check(iob.Count == 1 && iob[0].Debit == 445m && iob[0].Balance == 555m, "IOB normalized PDF handles adjacent TRF markers");
+var iobReversal = new IobPdfParser().Parse(string.Join(separator, "09/08/2026", "09/08/2026", "", "EXCS REV CHRGS- SMS ALERT APR TO JUN 202", "TRF", "", "19.77", "3,443.83"), 18).Single();
+Check(iobReversal.TransactionType == "CR" && iobReversal.Credit == 19.77m && iobReversal.Debit == 0m && iobReversal.PendingCounterPartyName == "IOB REFUND", "IOB charge reversal stays CR and maps to refund");
+var iobCharge = new IobPdfParser().Parse(string.Join(separator, "10/08/2026", "10/08/2026", "", "CHRGS- SMS ALERT APR TO JUN 2026", "TRF", "19.77", "", "3,424.06"), 18).Single();
+Check(iobCharge.TransactionType == "DR" && iobCharge.Debit == 19.77m && iobCharge.Credit == 0m && iobCharge.PendingCounterPartyName == "IOB CHARGES", "IOB normal SMS charge remains DR");
+var iobCreditWithoutKeyword = new IobPdfParser().Parse(string.Join(separator, "11/08/2026", "11/08/2026", "", "SMS ALERT WAIVER", "TRF", "", "10.00", "3,434.06"), 18).Single();
+Check(iobCreditWithoutKeyword.TransactionType == "CR" && iobCreditWithoutKeyword.Credit == 10.00m && iobCreditWithoutKeyword.Debit == 0m, "IOB explicit credit column is not overwritten to DR for SMS ALERT");
 var balances = new[] { new BankTransaction { TransactionDate = new(2026, 10, 1), Balance = 100m }, new BankTransaction { TransactionDate = new(2026, 10, 2), Debit = 20m, Balance = 80m } };
 Check(BalanceContinuity.FindGaps(balances).Count == 0 && BalanceContinuity.FindGaps(balances.Reverse().ToArray()).Count == 0, "balance reconciliation handles both statement orders");
 balances[1].Balance = 79m;

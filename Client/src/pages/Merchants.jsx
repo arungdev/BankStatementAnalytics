@@ -154,6 +154,9 @@ export default function Merchants() {
   const [showCatModal, setShowCatModal] = useState(false);
   const [catExcluded, setCatExcluded] = useState(() => new Set());
   const [applyingCats, setApplyingCats] = useState(false);
+  const [promptModal, setPromptModal] = useState(null);
+  const [promptValue, setPromptValue] = useState('');
+  const [promptError, setPromptError] = useState('');
 
   // Account scoping: "All accounts" (or no selection yet) sends no params, which the
   // API treats as unfiltered — identical to the pre-filter behavior.
@@ -298,49 +301,64 @@ export default function Merchants() {
   const NEW_SUBCATEGORY = '__new_subcategory__';
 
   const handleAddCategory = () => {
-    const input = window.prompt('New category name');
-    if (input === null) return;
-    const { name, error } = validateCategoryName(input);
-    if (error) { notify(error); return; }
-    const existing = findExistingName(categoriesList.map(c => c.name), name);
-    if (existing) {
-      setEditForm(prev => ({ ...prev, category: existing, subCategory: '' }));
-      return;
-    }
-    api.post('/categories', { name })
-      .then(res => {
-        setCategoriesList(prev => [...prev, { id: res.data.id, name: res.data.name, subCategories: [] }]);
-        setEditForm(prev => ({ ...prev, category: res.data.name, subCategory: '' }));
-      })
-      .catch(err => {
-        console.error('Failed to create category', err);
-        notify(err.response?.data || 'Failed to create category.');
-      });
+    setPromptValue('');
+    setPromptError('');
+    setPromptModal({ kind: 'category', title: 'New category', label: 'Category name', placeholder: 'e.g. Healthcare' });
   };
 
   const handleAddSubCategory = () => {
     const category = categoriesList.find(c => c.name === editForm.category);
     if (!category) return;
-    const input = window.prompt(`New sub-category under "${category.name}"`);
-    if (input === null) return;
-    const { name, error } = validateCategoryName(input, 'Sub-category');
-    if (error) { notify(error); return; }
-    const existing = findExistingName(category.subCategories, name);
-    if (existing) {
-      setEditForm(prev => ({ ...prev, subCategory: existing }));
-      return;
+    setPromptValue('');
+    setPromptError('');
+    setPromptModal({ kind: 'subcategory', category, title: `New sub-category under "${category.name}"`, label: 'Sub-category name', placeholder: 'e.g. Pharmacy' });
+  };
+
+  const handlePromptSubmit = (e) => {
+    e?.preventDefault();
+    if (!promptModal) return;
+    if (promptModal.kind === 'category') {
+      const { name, error } = validateCategoryName(promptValue);
+      if (error) { setPromptError(error); return; }
+      const existing = findExistingName(categoriesList.map(c => c.name), name);
+      if (existing) {
+        setEditForm(prev => ({ ...prev, category: existing, subCategory: '' }));
+        setPromptModal(null);
+        return;
+      }
+      api.post('/categories', { name })
+        .then(res => {
+          setCategoriesList(prev => [...prev, { id: res.data.id, name: res.data.name, subCategories: [] }]);
+          setEditForm(prev => ({ ...prev, category: res.data.name, subCategory: '' }));
+          setPromptModal(null);
+        })
+        .catch(err => {
+          console.error('Failed to create category', err);
+          setPromptError(typeof err.response?.data === 'string' ? err.response.data : 'Failed to create category.');
+        });
+    } else if (promptModal.kind === 'subcategory') {
+      const category = promptModal.category;
+      const { name, error } = validateCategoryName(promptValue, 'Sub-category');
+      if (error) { setPromptError(error); return; }
+      const existing = findExistingName(category.subCategories, name);
+      if (existing) {
+        setEditForm(prev => ({ ...prev, subCategory: existing }));
+        setPromptModal(null);
+        return;
+      }
+      api.post(`/categories/${category.id}/subcategories`, { name })
+        .then(() => {
+          setCategoriesList(prev => prev.map(c =>
+            c.id === category.id ? { ...c, subCategories: [...(c.subCategories || []), name] } : c
+          ));
+          setEditForm(prev => ({ ...prev, subCategory: name }));
+          setPromptModal(null);
+        })
+        .catch(err => {
+          console.error('Failed to create sub-category', err);
+          setPromptError(typeof err.response?.data === 'string' ? err.response.data : 'Failed to create sub-category.');
+        });
     }
-    api.post(`/categories/${category.id}/subcategories`, { name })
-      .then(() => {
-        setCategoriesList(prev => prev.map(c =>
-          c.id === category.id ? { ...c, subCategories: [...(c.subCategories || []), name] } : c
-        ));
-        setEditForm(prev => ({ ...prev, subCategory: name }));
-      })
-      .catch(err => {
-        console.error('Failed to create sub-category', err);
-        notify(err.response?.data || 'Failed to create sub-category.');
-      });
   };
 
   // The picker's value is a subCategory when set, else a category — split it back
@@ -1940,6 +1958,31 @@ export default function Merchants() {
           <div style={{ textAlign: 'center', color: T.red }}>Failed to load details.</div>
         )}
       </Drawer>
+      <Modal
+        open={!!promptModal}
+        onClose={() => setPromptModal(null)}
+        title={promptModal?.title || 'Add item'}
+        width={420}
+      >
+        <form onSubmit={handlePromptSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <label className="field-label" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <span>{promptModal?.label}</span>
+            <input
+              type="text"
+              className="field-input"
+              value={promptValue}
+              onChange={(e) => { setPromptValue(e.target.value); if (promptError) setPromptError(''); }}
+              placeholder={promptModal?.placeholder}
+              autoFocus
+            />
+          </label>
+          {promptError && <div role="alert" style={{ color: T.red, fontSize: '13px' }}>{promptError}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+            <Button type="button" variant="secondary" onClick={() => setPromptModal(null)}>Cancel</Button>
+            <Button type="submit" variant="primary">Add</Button>
+          </div>
+        </form>
+      </Modal>
       <ConfirmDialog
         open={!!confirmMrcAction}
         title={confirmMrcAction?.title}

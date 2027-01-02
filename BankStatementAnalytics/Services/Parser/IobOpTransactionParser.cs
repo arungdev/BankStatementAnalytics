@@ -343,8 +343,18 @@ namespace BankStatementAnalytics.Services.Parser
             else if (remarks.Contains("CHRGS") || remarks.Contains("SMS ALERT"))
             {
                 tx.Mode = "INTERNAL";
-                tx.TransactionType = "DR";
-                counterPartyName = "IOB CHARGES";
+                bool isReversal = Regex.IsMatch(remarks, @"\b(REV|REVERSAL|REFUND)\b", RegexOptions.IgnoreCase);
+                if (isReversal)
+                {
+                    tx.TransactionType = "CR";
+                    counterPartyName = "IOB REFUND";
+                }
+                else
+                {
+                    if (string.IsNullOrEmpty(tx.TransactionType))
+                        tx.TransactionType = "DR";
+                    counterPartyName = tx.TransactionType == "CR" ? "IOB REFUND" : "IOB CHARGES";
+                }
             }
             else if (remarks.Contains("Int.Pd"))
             {

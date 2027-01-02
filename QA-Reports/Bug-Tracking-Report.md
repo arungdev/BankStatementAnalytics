@@ -1,0 +1,16 @@
+# Bug Tracking Report
+
+**Audit Date:** 2027-01-02
+
+| ID | Severity | Area | Summary | Status | Resolution / Action |
+|---|---|---|---|---|---|
+| **BUG-001** | **HIGH** | `IobOpTransactionParser.cs:338-343` | `CHRGS` / `SMS ALERT` blindly overwrote `TransactionType` to `DR`, flipping reversal credit `GENE52595138734` (`₹19.77` on `2026-08-09`) into a debit (`+₹39.54` drift on `IOB 7720`). | **FIXED** | Detects `REV`/`REVERSAL`/`REFUND` as `CR` (`IOB REFUND`) and preserves explicit column-derived `CR`. Added 3 regression checks in `Tests/ImportReliability/Program.cs`. Note: user must re-import or correct the existing `2026-08-09` row in live DB. |
+| **BUG-002** | **HIGH** | Live Data (`HDFC •••• 4871`) | Missing `₹58,312.00` credit between `2026-08-30` and `2026-09-01` (August salary credit). | **OPEN (Data)** | User should inspect/re-import source statement PDF for `2026-08-30`–`2026-09-01`. |
+| **BUG-003** | **MEDIUM** | `ReportService.cs`, `TrendsApiController.cs`, `DashboardApiController.cs`, `InsightTransactionPaging.cs` | Latent split-offset divergence: summary tiles subtract `SplitGroupHelper` offsets while `ByCategory`, `TopMerchants`, `Insights`, and drill-down totals summed raw `Debit`/`Credit`. (`₹0.00` impact today because `bankVerified = 0`.) | **FIXED** | Applied `SplitGroupHelper.GetNetSpend` / `GetNetIncome` consistently across all 4 files. |
+| **BUG-004** | **MEDIUM** | Live Data (`IOB •••• 7720`) | Missing `₹1,320.95` net credit between `2026-08-31` and `2026-09-01`. | **OPEN (Data)** | User should inspect/re-import source statement PDF for `2026-08-31`–`2026-09-01`. |
+| **BUG-005** | **LOW** | Live Data (`IOB •••• 7720`) | Missing `₹1.00` credit between `2026-09-30` and `2026-10-01`. | **OPEN (Data)** | User should inspect/re-import source statement PDF for `2026-09-30`–`2026-10-01`. |
+| **BUG-006** | **LOW** | `Client/src/pages/Merchants.jsx:301,324` | 2 remaining native `window.prompt()` dialogs for adding categories and sub-categories. | **FIXED** | Replaced with accessible `<Modal>` form with `<label>`, `autoFocus`, and `role="alert"` inline validation. |
+| **BUG-007** | **LOW** | HTTP Security Headers | `Permissions-Policy` header not set on `http://localhost:5080/`. | **OPEN** | Optional hardening in `Common.Framework` security headers middleware. |
+| **BUG-008** | **LOW** | Database Schema (`financial-baseline.sql`) | Missing DB-level FKs (app-enforced), `int4` vs `int8` `AccountId` on `Uploads`/`ImportHistory`, `uuid` vs `varchar(255)` `CardStatementSummaries.UploadId`, and no PK on `CounterPartyAliases`/`MerchantAccounts`. | **OPEN** | Track for future schema hygiene migration. |
+| **BUG-009** | **LOW** | `GET /api/dashboard` | Missing query params return `200 OK` with empty body (`Ok(null)`). | **OPEN (Info)** | Intentional frontend contract (`// Frontend handles null data`); consider returning `204` or JSON `null` consistently. |
+| **BUG-010** | **LOW** | `Tests/SbiStatements` & `Tests/LinuxDeployment` build | Stale cached `obj/project.assets.json` emitted `NU1902` warnings for `log4net 3.3.1` when running `--no-restore` (`dotnet list` confirms resolved version is `3.6.0`). | **OPEN (Info)** | Re-run `dotnet restore` before test builds to refresh cache. |

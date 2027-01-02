@@ -103,7 +103,19 @@ namespace BankStatementAnalytics.Services
                 }).ToList();
             }
 
-            var debits = txns.Where(t => t.Debit > 0).ToList();
+            var debits = txns.Where(t => t.Debit > 0)
+                .Select(t => new
+                {
+                    t.AccountId,
+                    t.BankReference,
+                    t.BankType,
+                    NetDebit = SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets),
+                    t.CategoryOverride,
+                    t.SubCategoryOverride,
+                    t.MerchantName,
+                    t.MerchantCategory
+                })
+                .ToList();
 
             var splitsLookup = await TransactionSplitHelper.GetSplitsLookupAsync(session, accountIds);
 
@@ -112,7 +124,7 @@ namespace BankStatementAnalytics.Services
                     t.AccountId,
                     t.BankReference,
                     t.BankType,
-                    t.Debit,
+                    t.NetDebit,
                     t.CategoryOverride ?? t.MerchantCategory ?? "Uncategorized",
                     t.SubCategoryOverride,
                     splitsLookup))
@@ -128,7 +140,7 @@ namespace BankStatementAnalytics.Services
             report.TopMerchants = debits
                 .Where(t => t.MerchantName != null)
                 .GroupBy(t => t.MerchantName!)
-                .Select(g => new ReportGroupTotal { Name = g.Key, Total = g.Sum(t => t.Debit), Count = g.Count() })
+                .Select(g => new ReportGroupTotal { Name = g.Key, Total = g.Sum(t => t.NetDebit), Count = g.Count() })
                 .OrderByDescending(x => x.Total)
                 .ToList();
 
@@ -171,6 +183,19 @@ namespace BankStatementAnalytics.Services
             page = Math.Clamp(page, 1, Math.Max(1, (totalCount + pageSize - 1) / pageSize));
             var credits = await query.Select(t => (decimal?)t.Credit).SumAsync() ?? 0;
             var debits = await query.Select(t => (decimal?)t.Debit).SumAsync() ?? 0;
+
+            var repaymentOffsets = kind == "spend" ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>() : await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, accountIds);
+            var parentOffsets = kind == "income" ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>() : await SplitGroupHelper.GetParentBillOffsetsAsync(session, accountIds);
+            if (repaymentOffsets.Count > 0 || parentOffsets.Count > 0)
+            {
+                var txKeys = await query
+                    .Select(t => new { t.AccountId, t.BankReference, t.BankType, t.Credit, t.Debit })
+                    .ToListAsync();
+                if (kind != "spend")
+                    credits = txKeys.Sum(t => t.Credit > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Credit, repaymentOffsets) : 0m);
+                if (kind != "income")
+                    debits = txKeys.Sum(t => t.Debit > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets) : 0m);
+            }
             var rawList = await query
                 .OrderByDescending(t => t.EffectiveDate ?? t.TransactionDate)
                 .ThenBy(t => t.AccountId).ThenBy(t => t.BankType).ThenBy(t => t.BankReference)

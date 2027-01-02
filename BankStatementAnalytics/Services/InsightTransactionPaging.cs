@@ -6,7 +6,8 @@ namespace BankStatementAnalytics.Services;
 public static class InsightTransactionPaging
 {
     public static async Task<object> ReadAsync(NHibernate.ISession session, IQueryable<BankTransaction> query,
-        string groupBy, string groupValue, int page, int pageSize)
+        string groupBy, string groupValue, int page, int pageSize,
+        Dictionary<SplitGroupHelper.TransactionKey, decimal>? parentOffsets = null)
     {
         var isCategory = groupBy == "byCategory";
         if (groupBy == "byTag") {
@@ -24,6 +25,7 @@ public static class InsightTransactionPaging
         pageSize = Math.Clamp(pageSize, 1, 100);
         var totalCount = await query.CountAsync();
         page = Math.Clamp(page, 1, Math.Max(1, (totalCount + pageSize - 1) / pageSize));
+        var hasOffsets = parentOffsets != null && parentOffsets.Count > 0;
         var totalAmount = isCategory
             ? await query.Select(t => (decimal?)(
                 (splitQuery.Where(s => s.ParentAccountId == t.AccountId && s.ParentBankReference == t.BankReference && (s.ParentBankType ?? "") == (t.BankType ?? "") && s.Amount > 0 && (s.Category == null || s.Category.Trim() == "" ? "Uncategorized" : s.Category.Trim()).ToLower() == categoryName).Select(s => (decimal?)s.Amount).Sum() ?? 0)
@@ -31,6 +33,39 @@ public static class InsightTransactionPaging
                     ? (t.Debit > (splitQuery.Where(s => s.ParentAccountId == t.AccountId && s.ParentBankReference == t.BankReference && (s.ParentBankType ?? "") == (t.BankType ?? "") && s.Amount > 0).Select(s => (decimal?)s.Amount).Sum() ?? 0)
                         ? t.Debit - (splitQuery.Where(s => s.ParentAccountId == t.AccountId && s.ParentBankReference == t.BankReference && (s.ParentBankType ?? "") == (t.BankType ?? "") && s.Amount > 0).Select(s => (decimal?)s.Amount).Sum() ?? 0) : 0) : 0))).SumAsync() ?? 0
             : await query.Select(t => (decimal?)t.Debit).SumAsync() ?? 0;
+
+        if (hasOffsets)
+        {
+            var offsetRows = await query.Select(t => new
+            {
+                t.AccountId,
+                t.BankReference,
+                t.BankType,
+                t.Debit,
+                t.CategoryOverride,
+                t.SubCategoryOverride,
+                MerchantCategory = t.CounterParty != null ? t.CounterParty.Category : null
+            }).ToListAsync();
+
+            if (isCategory)
+            {
+                var allSplits = await TransactionSplitHelper.GetPageSplitsAsync(session,
+                    offsetRows.Select(r => new TransactionSplitHelper.SplitParentKey(r.AccountId, r.BankReference, r.BankType ?? "")));
+                totalAmount = offsetRows.Sum(r =>
+                {
+                    var netDebit = SplitGroupHelper.GetNetSpend(r.AccountId, r.BankReference, r.BankType ?? string.Empty, r.Debit, parentOffsets!);
+                    return TransactionSplitHelper.ExpandSpend(r.AccountId, r.BankReference, r.BankType, netDebit,
+                            r.CategoryOverride ?? r.MerchantCategory ?? "Uncategorized", r.SubCategoryOverride, allSplits)
+                        .Where(e => string.Equals(e.Category, groupValue, StringComparison.OrdinalIgnoreCase))
+                        .Sum(e => e.Amount);
+                });
+            }
+            else
+            {
+                totalAmount = offsetRows.Sum(r => SplitGroupHelper.GetNetSpend(r.AccountId, r.BankReference, r.BankType ?? string.Empty, r.Debit, parentOffsets!));
+            }
+        }
+
         var projected = query
             .OrderByDescending(t => t.TransactionDate)
             .ThenBy(t => t.AccountId).ThenBy(t => t.BankType).ThenBy(t => t.BankReference)
@@ -57,11 +92,14 @@ public static class InsightTransactionPaging
                 rows.Select(r => new TransactionSplitHelper.SplitParentKey(r.accountId, r.id, r.bankType ?? "")));
             var categoryRows = rows.Select(r =>
             {
+                var netAmount = hasOffsets
+                    ? SplitGroupHelper.GetNetSpend(r.accountId, r.id, r.bankType ?? string.Empty, r.amount, parentOffsets!)
+                    : r.amount;
                 var expanded = TransactionSplitHelper.ExpandSpend(
                     r.accountId,
                     r.id,
                     r.bankType,
-                    r.amount,
+                    netAmount,
                     r.categoryOverride ?? r.merchantCategory ?? "Uncategorized",
                     r.subCategoryOverride,
                     splitsLookup);
@@ -73,7 +111,16 @@ public static class InsightTransactionPaging
             return new { items = categoryRows, totalCount, page, pageSize, totalAmount };
         }
 
-        var result = rows.Select(t => new { t.id, t.date, t.description, t.accountId, t.amount });
+        var result = rows.Select(t => new
+        {
+            t.id,
+            t.date,
+            t.description,
+            t.accountId,
+            amount = hasOffsets
+                ? SplitGroupHelper.GetNetSpend(t.accountId, t.id, t.bankType ?? string.Empty, t.amount, parentOffsets!)
+                : t.amount
+        });
 
         return new { items = result.ToList(), totalCount, page, pageSize, totalAmount };
     }

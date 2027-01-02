@@ -224,6 +224,26 @@ namespace BankStatementAnalytics.Controllers.Api
             page = Math.Clamp(page, 1, Math.Max(1, (totalCount + pageSize - 1) / pageSize));
             var credits = await query.Select(t => (decimal?)t.Credit).SumAsync() ?? 0;
             var debits = await query.Select(t => (decimal?)t.Debit).SumAsync() ?? 0;
+
+            if (!includeTransfers)
+            {
+                var repaymentOffsets = kind?.Equals("spend", StringComparison.OrdinalIgnoreCase) == true
+                    ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>()
+                    : await SplitGroupHelper.GetSettledRepaymentAmountsAsync(session, ids);
+                var parentOffsets = kind?.Equals("income", StringComparison.OrdinalIgnoreCase) == true
+                    ? new Dictionary<SplitGroupHelper.TransactionKey, decimal>()
+                    : await SplitGroupHelper.GetParentBillOffsetsAsync(session, ids);
+                if (repaymentOffsets.Count > 0 || parentOffsets.Count > 0)
+                {
+                    var txKeys = await query
+                        .Select(t => new { t.AccountId, t.BankReference, t.BankType, t.Credit, t.Debit })
+                        .ToListAsync();
+                    if (kind?.Equals("spend", StringComparison.OrdinalIgnoreCase) != true)
+                        credits = txKeys.Sum(t => t.Credit > 0 ? SplitGroupHelper.GetNetIncome(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Credit, repaymentOffsets) : 0m);
+                    if (kind?.Equals("income", StringComparison.OrdinalIgnoreCase) != true)
+                        debits = txKeys.Sum(t => t.Debit > 0 ? SplitGroupHelper.GetNetSpend(t.AccountId, t.BankReference, t.BankType ?? string.Empty, t.Debit, parentOffsets) : 0m);
+                }
+            }
             var rows = await query
                 .OrderByDescending(t => t.EffectiveDate ?? t.TransactionDate)
                 .ThenBy(t => t.AccountId).ThenBy(t => t.BankType).ThenBy(t => t.BankReference)
