@@ -32,7 +32,8 @@ public static class AccountSummaryQueries
                       t.transactiondate DESC, t.importedon DESC, t.bankreference DESC, t.transactiontype DESC, t.banktype DESC) AS ordinal
                   FROM bank_transactions t LEFT JOIN merchant m ON m.id = t.counterpartyid
                   WHERE t.accountid IN (:ids)
-                ) ranked WHERE ordinal = 1")
+                ) ranked WHERE ordinal <= 50
+                ORDER BY accountid, ordinal")
                 .AddScalar("accountid", NHibernateUtil.Int64)
                 .AddScalar("transactiondate", NHibernateUtil.DateTime)
                 .AddScalar("description", NHibernateUtil.String)
@@ -41,12 +42,27 @@ public static class AccountSummaryQueries
                 .AddScalar("credit", NHibernateUtil.Decimal)
                 .AddScalar("balance", NHibernateUtil.Decimal)
                 .SetParameterList("ids", ids).List<object[]>();
-            foreach (var row in rows)
+
+            var items = rows.Select(row => new LatestTransaction
             {
-                var item = new LatestTransaction { AccountId = (long)row[0], TransactionDate = (DateTime)row[1],
-                    Description = row[2] as string, Merchant = row[3] as string,
-                    Debit = (decimal)row[4], Credit = (decimal)row[5], Balance = (decimal)row[6] };
-                result[item.AccountId] = item;
+                AccountId = (long)row[0],
+                TransactionDate = (DateTime)row[1],
+                Description = row[2] as string,
+                Merchant = row[3] as string,
+                Debit = (decimal)row[4],
+                Credit = (decimal)row[5],
+                Balance = (decimal)row[6],
+            });
+
+            foreach (var group in items.GroupBy(i => i.AccountId))
+            {
+                var maxDate = group.Max(i => i.TransactionDate.Date);
+                var sameDay = group.Where(i => i.TransactionDate.Date == maxDate).ToList();
+                var chainRows = sameDay
+                    .Select(i => new Pdf.BalanceContinuity.BalanceRow(i.Debit, i.Credit, i.Balance))
+                    .ToList();
+                var endIndex = Pdf.BalanceContinuity.FindDayEndIndex(chainRows);
+                result[group.Key] = sameDay[endIndex];
             }
         }
         return result;

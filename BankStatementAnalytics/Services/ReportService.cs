@@ -265,35 +265,66 @@ namespace BankStatementAnalytics.Services
                 var txns = session.Query<BankTransaction>().Where(t => t.AccountId == id);
 
                 // Balance == 0 means the parser captured none, so such rows can't anchor.
-                // No surrogate Id on BankTransaction; ImportedOn breaks same-date ties.
-                var before = await txns
+                // Resolve same-day ties via the running-balance chain rather than ImportedOn alone.
+                var beforeRows = await txns
                     .Where(t => t.TransactionDate < start && t.Balance != 0)
                     .OrderByDescending(t => t.TransactionDate)
                     .ThenByDescending(t => t.ImportedOn)
-                    .Select(t => (decimal?)t.Balance)
-                    .FirstOrDefaultAsync();
+                    .ThenByDescending(t => t.BankReference)
+                    .Take(50)
+                    .Select(t => new { t.TransactionDate, t.Debit, t.Credit, t.Balance })
+                    .ToListAsync();
+                decimal? before = null;
+                if (beforeRows.Count > 0)
+                {
+                    var maxBeforeDate = beforeRows[0].TransactionDate.Date;
+                    var sameDay = beforeRows.Where(r => r.TransactionDate.Date == maxBeforeDate).ToList();
+                    var idx = Pdf.BalanceContinuity.FindDayEndIndex(
+                        sameDay.Select(r => new Pdf.BalanceContinuity.BalanceRow(r.Debit, r.Credit, r.Balance)).ToList());
+                    before = sameDay[idx].Balance;
+                }
 
                 // Nothing before the period (statements start mid-history): back the opening
                 // balance out of the first in-period row, whose balance is post-transaction.
                 if (before == null)
                 {
-                    var first = await txns
+                    var firstRows = await txns
                         .Where(t => t.TransactionDate >= start && t.TransactionDate < end && t.Balance != 0)
                         .OrderBy(t => t.TransactionDate)
                         .ThenBy(t => t.ImportedOn)
-                        .Select(t => new { t.Balance, t.Credit, t.Debit })
-                        .FirstOrDefaultAsync();
-                    if (first != null)
+                        .ThenBy(t => t.BankReference)
+                        .Take(50)
+                        .Select(t => new { t.TransactionDate, t.Debit, t.Credit, t.Balance })
+                        .ToListAsync();
+                    if (firstRows.Count > 0)
+                    {
+                        var minFirstDate = firstRows[0].TransactionDate.Date;
+                        var sameDay = firstRows.Where(r => r.TransactionDate.Date == minFirstDate).ToList();
+                        var idx = Pdf.BalanceContinuity.FindDayStartIndex(
+                            sameDay.Select(r => new Pdf.BalanceContinuity.BalanceRow(r.Debit, r.Credit, r.Balance)).ToList());
+                        var first = sameDay[idx];
                         before = first.Balance - first.Credit + first.Debit;
+                    }
                 }
 
                 // Falls back to the pre-period balance when the account saw no activity.
-                var last = await txns
+                var lastRows = await txns
                     .Where(t => t.TransactionDate < end && t.Balance != 0)
                     .OrderByDescending(t => t.TransactionDate)
                     .ThenByDescending(t => t.ImportedOn)
-                    .Select(t => (decimal?)t.Balance)
-                    .FirstOrDefaultAsync();
+                    .ThenByDescending(t => t.BankReference)
+                    .Take(50)
+                    .Select(t => new { t.TransactionDate, t.Debit, t.Credit, t.Balance })
+                    .ToListAsync();
+                decimal? last = null;
+                if (lastRows.Count > 0)
+                {
+                    var maxLastDate = lastRows[0].TransactionDate.Date;
+                    var sameDay = lastRows.Where(r => r.TransactionDate.Date == maxLastDate).ToList();
+                    var idx = Pdf.BalanceContinuity.FindDayEndIndex(
+                        sameDay.Select(r => new Pdf.BalanceContinuity.BalanceRow(r.Debit, r.Credit, r.Balance)).ToList());
+                    last = sameDay[idx].Balance;
+                }
 
                 if (before != null) opening = (opening ?? 0m) + before.Value;
                 if (last != null) closing = (closing ?? 0m) + last.Value;

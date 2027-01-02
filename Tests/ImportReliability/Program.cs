@@ -401,6 +401,16 @@ var balances = new[] { new BankTransaction { TransactionDate = new(2026, 10, 1),
 Check(BalanceContinuity.FindGaps(balances).Count == 0 && BalanceContinuity.FindGaps(balances.Reverse().ToArray()).Count == 0, "balance reconciliation handles both statement orders");
 balances[1].Balance = 79m;
 Check(BalanceContinuity.FindGaps(balances).Count == 1, "balance discrepancies are available to the review UI");
+var sameDay = new[] {
+    new BalanceContinuity.BalanceRow(Debit: 0m, Credit: 132.82m, Balance: 5053.18m), // earlier row appearing first by wrong tie-breaker
+    new BalanceContinuity.BalanceRow(Debit: 667.82m, Credit: 0m, Balance: 4385.36m), // true end-of-day row
+};
+Check(BalanceContinuity.FindDayEndIndex(sameDay) == 1 && BalanceContinuity.FindDayStartIndex(sameDay) == 0, "same-day running-balance chain resolves true opening and closing rows regardless of import order");
+var sameDayLoop = new[] {
+    new BalanceContinuity.BalanceRow(Debit: 100m, Credit: 0m, Balance: 900m),
+    new BalanceContinuity.BalanceRow(Debit: 0m, Credit: 100m, Balance: 1000m),
+};
+Check(BalanceContinuity.FindDayEndIndex(sameDayLoop) == 0, "same-day closed balance loop falls back safely to caller order");
 
 var keys = new DirectoryInfo(Path.Combine(scratch, "keys"));
 var protector = new StatementPasswordProtector(keys);
