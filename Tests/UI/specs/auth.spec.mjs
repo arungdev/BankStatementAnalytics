@@ -14,6 +14,14 @@ async function mockAuth(page, { options = {}, status = {}, failure = 401 } = {})
   });
 }
 
+async function waitForEntranceAnimations(page) {
+  await page.evaluate(() => Promise.all(
+    document.getAnimations({ subtree: true })
+      .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+      .map(animation => animation.finished.catch(() => {}))
+  ));
+}
+
 test('every protected route sends an anonymous visitor to sign in', async ({ page }) => {
   await mockAuth(page);
   for (const path of protectedRoutes) {
@@ -30,8 +38,9 @@ test('login layout, semantic accessibility and screenshot evidence', async ({ pa
   await page.goto('/login');
   await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  await waitForEntranceAnimations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('login.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('login.png'), fullPage: true, animations: 'disabled' });
   if (process.platform === 'win32' && testInfo.project.name.startsWith('chromium-'))
     await expect(page).toHaveScreenshot('login.png', { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.005 });
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -181,6 +190,7 @@ test('account dialog is named, traps keyboard focus and restores the trigger', a
   await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(submit).toBeFocused();
+  await waitForEntranceAnimations(page);
   const audit = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   await testInfo.attach('dialog-accessibility', { body: JSON.stringify(audit, null, 2), contentType: 'application/json' });
   expect(audit.violations).toEqual([]);
